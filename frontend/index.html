@@ -1071,6 +1071,20 @@ code { font-family:var(--font-mono);font-size:11.5px;background:var(--bg3);paddi
   border:2.5px solid rgba(26,71,204,.2);border-top-color:#1a47cc;
   animation:spin .7s linear infinite;
 }
+
+/* ── Sidebar footer class aliases (HTML uses sidebar-footer/user-chip) ── */
+.sidebar-footer { padding:12px 8px; border-top:1px solid rgba(255,255,255,.06); }
+.user-chip {
+  display:flex;align-items:center;gap:10px;padding:8px;
+  border-radius:8px;cursor:pointer;margin-bottom:6px;
+  transition:background var(--t);
+}
+.user-chip:hover { background:rgba(255,255,255,.06) }
+.user-chip-info { flex:1;min-width:0;overflow:hidden }
+.user-chip-name { font-size:12.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.user-chip-role { font-size:10.5px;color:rgba(255,255,255,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.sidebar.collapsed .user-chip-info,
+.sidebar.sb-collapsed .user-chip-info { opacity:0;width:0;overflow:hidden;pointer-events:none }
 </style>
 </head>
 <body>
@@ -1649,7 +1663,7 @@ code { font-family:var(--font-mono);font-size:11.5px;background:var(--bg3);paddi
     </div>
 
     <!-- Navigation -->
-    <nav style="flex:1;padding:8px 0;overflow-y:auto;overflow-x:hidden">
+    <nav class="sb-nav" style="flex:1;padding:8px 0;overflow-y:auto;overflow-x:hidden">
 
       <!-- Overview -->
       <div class="nav-group" id="grp-overview">
