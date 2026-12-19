@@ -2,7 +2,7 @@
 # Saves the CMS database to /opt/taxlycms/backups (readable by root only). Keeps 14 daily copies.
 set -uo pipefail; umask 077
 APP=${APP:-/root/CMS}; D=${ST:-/opt/taxlycms}/backups; mkdir -p "$D"
-pid=$(ss -tlnpH "sport = :${PORT:-8000}" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+pid=$(ss -tlnpH "sport = :${CMS_PORT:-8000}" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
 [ -n "$pid" ] && U=$(tr '\0' '\n' < /proc/$pid/environ | sed -n 's/^DATABASE_URL=//p' | head -1)
 [ -n "${U:-}" ] || U=$(cat "$APP/backend/.env" "$APP/.env" 2>/dev/null | sed -n 's/^DATABASE_URL=//p' | head -1 | tr -d "\"'")
 [ -n "${U:-}" ] || { echo "Database address not found"; exit 1; }

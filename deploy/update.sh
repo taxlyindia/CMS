@@ -22,8 +22,8 @@ for f in $FILES; do
 done
 
 # 2. Find the running app
-pid=$(ss -tlnpH "sport = :${PORT:-8000}" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
-[ -n "$pid" ] || { say "STOPPED: the app is not running on port ${PORT:-8000}"; exit 1; }
+pid=$(ss -tlnpH "sport = :${CMS_PORT:-8000}" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+[ -n "$pid" ] || { say "STOPPED: the app is not running on port ${CMS_PORT:-8000}"; exit 1; }
 unit=${UNIT:-$(grep -oE '/system\.slice/[^/]+\.service$' /proc/$pid/cgroup | head -1 | sed 's#.*/##')}
 [ -n "$unit" ] || { say "STOPPED: could not find the app's service"; exit 1; }
 PY=$(tr '\0' '\n' < /proc/$pid/cmdline | head -1); case "$PY" in *python*) ;; *) PY=/usr/bin/python3;; esac
