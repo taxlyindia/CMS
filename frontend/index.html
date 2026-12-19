@@ -1865,7 +1865,7 @@ select.fc { -webkit-appearance:none;background-image:url("data:image/svg+xml,%3C
   --purple:#5b3aa6; --pbg:#f1edfa; --cyan:#0b6484; --cbg:#e8f3f7;
   --r:7px; --r2:10px; --r3:12px;
   --sh0:none; --sh1:none; --sh2:0 2px 10px rgba(7,20,52,.07); --sh3:0 12px 32px rgba(7,20,52,.14); --sh4:0 24px 64px rgba(7,20,52,.22);
-  --sb-w:232px; --font:'Anek Latin',system-ui,sans-serif; --font-display:var(--font); --font-mono:var(--font);
+  --sb-w:256px; --font:'Anek Latin',system-ui,sans-serif; --font-display:var(--font); --font-mono:var(--font);
   --lp-bg:#f4f6fa; --lp-accent:#1f52d1; --lp-accent2:#1843b0; --lp-text:#101a30; --lp-text2:#43506a; --lp-text3:#66738b; --lp-border:#e0e5ed; --lp-gold:#86610a;
 }
 [data-theme="dark"]{
@@ -1882,7 +1882,7 @@ svg.i{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em;stroke:currentCo
 [style*="monospace"],code{font-family:var(--font)!important;font-variant-numeric:tabular-nums;letter-spacing:.015em}
 
 /* sidebar */
-.sidebar,[data-theme="dark"] .sidebar{--sb-w:232px;background:var(--ink)!important;box-shadow:none;border-right:1px solid rgba(255,255,255,.06)}
+.sidebar,[data-theme="dark"] .sidebar{--sb-w:256px;background:var(--ink)!important;box-shadow:none;border-right:1px solid rgba(255,255,255,.06)}
 [data-theme="dark"] .sidebar{background:#060d1f!important}
 .brand{background:none;border:0;min-height:0;padding:20px 18px 12px;justify-content:flex-start}
 .brand-img{width:172px;max-height:none} [data-theme="dark"] .brand-img{mix-blend-mode:lighten}
@@ -2111,6 +2111,17 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
 .ar-dl{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 18px;border-top:1px solid var(--border)} .ar-dl:first-child{border-top:0} .ar-dl small{display:block;color:var(--text3);font-size:13px} .ar-c{padding:10px 18px;border-top:1px solid var(--border);font-size:14px} .ar-c:first-child{border-top:0} .ar-c small{display:block;color:var(--orange);font-weight:600;font-size:13px}
 @media(max-width:1100px){.ar-grid{grid-template-columns:minmax(0,1fr)} .ar-side{position:static}} @media(max-width:768px){.ar-fin td:first-child{min-width:84px!important} .ar-fin input{padding:6px 7px!important;font-size:15px!important} .ar-fin th,.ar-fin td{padding:5px 4px}}
 .ar-fin input::-webkit-inner-spin-button,.ar-fin input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0} .ar-fin input{-moz-appearance:textfield;appearance:textfield}
+
+/* sidebar: larger text, one group open at a time */
+@media(min-width:769px){.sidebar:not(.sb-collapsed) .nav-group{padding:0 10px}}
+.sidebar:not(.sb-collapsed) .nav-label,.sidebar:not(.sb-collapsed) .nav-item{font-size:16px!important} .sidebar:not(.sb-collapsed) .nav-item{padding:8px 12px;line-height:22px;margin-bottom:1px} .sidebar:not(.sb-collapsed) .nav-icon{font-size:17px}
+.sidebar:not(.sb-collapsed) .nav-group-header{padding:9px 12px;border-radius:6px;min-height:40px;display:flex;align-items:center;margin-top:2px} .sidebar:not(.sb-collapsed) #grp-overview .nav-group-header{display:none}
+.sidebar:not(.sb-collapsed) .nav-group-label{font-size:16px;font-weight:600;color:rgba(255,255,255,.92);display:flex;align-items:center;gap:8px} .sidebar:not(.sb-collapsed) .nav-group-chevron{font-size:16px;color:rgba(255,255,255,.6)!important;margin-left:auto}
+.sidebar:not(.sb-collapsed) .nav-group-items{padding:0 0 6px!important} .sidebar:not(.sb-collapsed) .nav-group:not(#grp-overview) .nav-item{padding-left:20px;color:rgba(255,255,255,.75)} .sidebar:not(.sb-collapsed) .nav-group:not(#grp-overview) .nav-item.active{color:#fff}
+.sidebar:not(.sb-collapsed) .nav-item.active::before{left:0!important} .sidebar:not(.sb-collapsed) .nav-group.collapsed .nav-group-items{padding:0!important;visibility:hidden}
+.sidebar:not(.sb-collapsed) .nav-group.collapsed:has(.nav-count:not([style*="none"])) .nav-group-label::after{content:'';width:8px;height:8px;border-radius:50%;background:#f0c463}
+.sidebar.sb-collapsed .nav-group-items{visibility:visible!important}
+.user-chip-name{font-size:15.5px} .user-chip-role{font-size:14px} .sidebar-footer .nav-label,.sidebar-footer>button{font-size:15px!important} .nav-count{font-size:13px;line-height:20px}
 </style>
 </head>
 <body>
@@ -2722,7 +2733,7 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
         <div class="nav-group-items" style="padding:0 6px 4px">
           <div class="nav-item" data-page="registers"  data-tip="Registers">      <span class="nav-icon">📚</span><span class="nav-label">Registers</span></div>
           <div class="nav-item" data-page="documents"  data-tip="Documents">      <span class="nav-icon">📄</span><span class="nav-label">Documents</span></div>
-          <div class="nav-item" data-page="annual" data-tip="Annual Reports"><span class="nav-icon">📚</span><span class="nav-label">Annual Reports</span></div>
+          <div class="nav-item" data-page="annual" data-tip="Annual Reports"><span class="nav-icon">📑</span><span class="nav-label">Annual Reports</span></div>
           <div class="nav-item" data-page="templates"  data-tip="Document Templates">  <span class="nav-icon">🗂️</span><span class="nav-label">Document Templates</span></div>
         </div>
       </div>
@@ -4849,6 +4860,7 @@ document.querySelectorAll('.nav-item').forEach(n => n.addEventListener('click', 
 function navigateTo(page) {
   PAGE = page;
   document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === page));
+  openNavGroup(document.querySelector('.nav-item.active')?.closest('.nav-group')?.id);
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === `page-${page}`));
   const m = PAGE_META[page] || {};
   document.getElementById('pg-title').textContent = m.title || page;
@@ -13010,25 +13022,30 @@ function toggleSidebar() {
   localStorage.setItem('sb_collapsed', sb.classList.toggle('sb-collapsed') ? '1' : '0');
 }
 
+// One group is open at a time. The Dashboard row sits outside the groups and is always shown.
+function openNavGroup(id) {
+  document.querySelectorAll('#sidebar .nav-group').forEach(function(g) {
+    if (g.id === 'grp-overview') return;
+    var open = g.id === id;
+    g.classList.toggle('collapsed', !open);
+    g.querySelector('.nav-group-header').setAttribute('aria-expanded', open);
+  });
+}
 function toggleNavGroup(groupId) {
   var el = document.getElementById(groupId);
-  if (!el) return;
-  var isCollapsed = el.classList.toggle('collapsed');
-  var state = JSON.parse(localStorage.getItem('nav_group_state') || '{}');
-  state[groupId] = isCollapsed;
-  localStorage.setItem('nav_group_state', JSON.stringify(state));
+  if (el) openNavGroup(el.classList.contains('collapsed') ? groupId : null);
 }
 
 function restoreSidebarState() {
   // Restore sidebar collapse
   var sb = document.getElementById('sidebar');
   if (sb && localStorage.getItem('sb_collapsed') === '1') sb.classList.add('sb-collapsed');
-  // Restore nav group states
-  var state = JSON.parse(localStorage.getItem('nav_group_state') || '{}');
-  Object.keys(state).forEach(function(groupId) {
-    var el = document.getElementById(groupId);
-    if (el && state[groupId]) el.classList.add('collapsed');
+  localStorage.removeItem('nav_group_state');
+  document.querySelectorAll('#sidebar .nav-group-header').forEach(function(x) {
+    x.tabIndex = 0; x.setAttribute('role', 'button');
+    x.onkeydown = function(ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); x.click(); } };
   });
+  openNavGroup(document.querySelector('#sidebar .nav-item.active')?.closest('.nav-group')?.id);
 }
 
 async function initCSRF() {
