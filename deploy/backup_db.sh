@@ -11,3 +11,11 @@ pg_dump --format=custom --file="$F" "$U" 2>"$D/last-error" && [ -s "$F" ] || { r
 ls -t "$D"/db-daily-*.dump 2>/dev/null | tail -n +15 | xargs -r rm -f
 ls -t "$D"/db-before-update-*.dump 2>/dev/null | tail -n +6 | xargs -r rm -f
 echo "Database saved: $F"
+# Uploaded files (challans, documents) and the key that protects saved mailbox passwords
+if [ "${1:-daily}" = daily ] && [ -d "$APP/backend/data" ]; then
+  need=$(du -sk "$APP/backend/data" | cut -f1); free=$(df -k --output=avail "$D" | tail -1)
+  if [ "$free" -gt $((need * 2 + 2000000)) ]; then
+    tar -C "$APP/backend" -czf "$D/files-daily-$(date +%Y%m%d).tgz.part" data && mv "$D/files-daily-$(date +%Y%m%d).tgz.part" "$D/files-daily-$(date +%Y%m%d).tgz"
+    ls -t "$D"/files-daily-*.tgz 2>/dev/null | tail -n +4 | xargs -r rm -f
+  else echo "Not enough free space to back up uploaded files"; fi
+fi
