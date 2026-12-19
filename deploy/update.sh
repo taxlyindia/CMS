@@ -2,7 +2,7 @@
 # TaxlyCMS updater: takes the 'live' branch, backs up, installs, checks, and rolls back on failure.
 set -uo pipefail
 APP=${APP:-/root/CMS}; SRC=${SRC:-/opt/taxlycms/src}; ST=${ST:-/opt/taxlycms}; URL=${URL:-http://127.0.0.1:8000}
-FILES="backend/app.py backend/auth.py backend/compliance.py backend/database.py backend/db_migrate.py backend/tenant_guard.py backend/practice.py backend/set_password.py frontend/index.html"
+FILES="backend/app.py backend/auth.py backend/compliance.py backend/database.py backend/db_migrate.py backend/tenant_guard.py backend/practice.py backend/annual.py backend/report_templates/director.docx backend/report_templates/audit.docx backend/report_templates/notice.docx backend/report_templates/shareholders.docx backend/report_templates/directors.docx backend/set_password.py frontend/index.html"
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -i $ST/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
 exec 9>"$ST/lock"; flock -n 9 || exit 0
 say(){ echo "$(date '+%F %T') $*" | tee -a "$ST/update.log"; }
@@ -29,13 +29,14 @@ unit=${UNIT:-$(grep -oE '/system\.slice/[^/]+\.service$' /proc/$pid/cgroup | hea
 PY=$(tr '\0' '\n' < /proc/$pid/cmdline | head -1); case "$PY" in *python*) ;; *) PY=/usr/bin/python3;; esac
 for f in "$SRC"/backend/*.py; do "$PY" -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$f" || { say "STOPPED: $f has an error"; echo "$NEW" > "$ST/last"; exit 1; }; done
 "$PY" -c 'import cryptography' 2>/dev/null || "$PY" -m pip install -q cryptography 2>/dev/null || "$PY" -m pip install -q --break-system-packages cryptography 2>/dev/null || say "Note: cryptography not installed, so a mailbox cannot be saved"
+"$PY" -c 'import docx' 2>/dev/null || "$PY" -m pip install -q python-docx 2>/dev/null || "$PY" -m pip install -q --break-system-packages python-docx 2>/dev/null || say "Note: python-docx not installed, so Word reports will not work"
 "$PY" -c 'import bcrypt, pyotp' 2>/dev/null || "$PY" -m pip install -q bcrypt pyotp 2>/dev/null || "$PY" -m pip install -q --break-system-packages bcrypt pyotp 2>/dev/null || say "Note: bcrypt/pyotp not installed"
 
 # 3. Back up, install, restart
 B="$ST/backups/code-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$B"
 "$SRC/deploy/backup_db.sh" before-update || say "Note: database backup did not run"
 for f in $FILES; do mkdir -p "$B/$(dirname $f)"; [ -f "$APP/$f" ] && cp -p "$APP/$f" "$B/$f"; done
-for f in $FILES; do cp "$SRC/$f" "$APP/$f"; done
+for f in $FILES; do mkdir -p "$APP/$(dirname $f)"; cp "$SRC/$f" "$APP/$f"; done
 up(){ for i in $(seq 1 ${TRIES:-30}); do sleep 1; curl -fs -m 5 "$URL/api/setup/status" >/dev/null && [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$URL/api/companies")" = 401 ] && return 0; done; return 1; }
 systemctl restart "$unit"
 if up; then
