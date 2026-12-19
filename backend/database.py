@@ -84,6 +84,7 @@ def _conn_is_alive(conn) -> bool:
 _USE_POOL = os.environ.get("DB_USE_POOL", "1") == "1"
 _PG_POOL  = None
 _POOL_LOCK = None
+_POOL_PID  = None   # gunicorn forks after import: each worker must open its own connections
 
 def _get_pg_pool():
     """
@@ -91,9 +92,12 @@ def _get_pg_pool():
     Pool is created lazily and protected by a threading.Lock so it is
     initialised exactly once even under concurrent gunicorn workers.
     """
-    global _PG_POOL, _POOL_LOCK
+    global _PG_POOL, _POOL_LOCK, _POOL_PID
     if not _USE_POOL:
         return None
+    if _POOL_PID != os.getpid():
+        # Never reuse sockets inherited from the parent process
+        _PG_POOL, _POOL_LOCK, _POOL_PID = None, None, os.getpid()
 
     # Initialise the lock on first call (avoids import-time threading overhead)
     if _POOL_LOCK is None:
@@ -163,6 +167,13 @@ class PGConnection:
     def __init__(self, conn):
         self._conn  = conn
         self._pool  = _get_pg_pool()
+        self._closed = False
+        try:   # remember it, so the end of the request can return it if a handler forgot to
+            from flask import g, has_app_context
+            if has_app_context():
+                g.setdefault("_db_conns", []).append(self)
+        except Exception:
+            pass
 
     def cursor(self):
         return self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -177,6 +188,8 @@ class PGConnection:
             pass
 
     def close(self):
+        if self._closed: return
+        self._closed = True
         if self._pool:
             try:
                 # Only return healthy connections to the pool
@@ -308,7 +321,12 @@ def rows(rs):
     return [_serialize_dict(dict(r) if not isinstance(r, dict) else r) for r in (rs or [])]
 
 def hash_pw(pw):
-    return hashlib.sha256(pw.encode()).hexdigest()
+    """Hash a password with bcrypt (salted). bcrypt reads at most 72 bytes."""
+    try:
+        import bcrypt
+        return bcrypt.hashpw(pw.encode()[:72], bcrypt.gensalt(12)).decode()
+    except ImportError:
+        return hashlib.sha256(pw.encode()).hexdigest()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1037,15 +1055,20 @@ def _seed(c, conn):
                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,1)""",
         (str(uuid.uuid4()),"Enterprise","Large firms",0,0,50,50,999,'["all"]'))
 
+    # Passwords for a brand-new installation are random and shown once in the server log.
+    import secrets as _s
+    _pw = os.environ.get("PLATFORM_ADMIN_PASSWORD") or _s.token_urlsafe(12)
+    print(f"[FIRST RUN] platform@taxlycms.in password: {_pw}")
     _ex(c, """INSERT INTO users (id,name,email,password,role,is_active,is_platform_admin)
                VALUES (%s,%s,%s,%s,%s,1,1)""",
-        (str(uuid.uuid4()),"Platform Admin","platform@taxlycms.in",hash_pw("platform@2025"),"superadmin"))
+        (str(uuid.uuid4()),"Platform Admin","platform@taxlycms.in",hash_pw(_pw),"superadmin"))
 
     for nm, em, pw, rl in [
-        ("Super Admin","admin@compli.in","admin123","superadmin"),
-        ("Priya Sharma","manager@compli.in","manager123","manager"),
-        ("Rahul Verma","staff@compli.in","staff123","staff"),
+        ("Super Admin","admin@compli.in",_s.token_urlsafe(12),"superadmin"),
+        ("Priya Sharma","manager@compli.in",_s.token_urlsafe(12),"manager"),
+        ("Rahul Verma","staff@compli.in",_s.token_urlsafe(12),"staff"),
     ]:
+        print(f"[FIRST RUN] {em} password: {pw}")
         _ex(c, "INSERT INTO users (id,name,email,password,role,is_active,tenant_id) VALUES (%s,%s,%s,%s,%s,1,%s)",
             (str(uuid.uuid4()),nm,em,hash_pw(pw),rl,tid))
 
@@ -1161,6 +1184,12 @@ def write_audit_log(user_id: str, action: str, module: str = None,
                     entity_id: str = None, detail: str = None,
                     ip: str = None, tenant_id: str = None):
     """Write an audit log entry. Call from route handlers for sensitive operations."""
+    try:
+        from flask import g, has_request_context
+        if has_request_context(): g._audited = True
+    except Exception: pass
+    if detail is not None and not isinstance(detail, str):
+        detail = json.dumps(detail, default=str)
     try:
         conn = get_db(); c = conn.cursor()
         c.execute("""INSERT INTO audit_log

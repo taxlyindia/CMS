@@ -11,6 +11,8 @@ Safe on existing data — only adds missing columns/tables/users.
 import os, sys, hashlib, uuid, sqlite3
 from pathlib import Path
 
+import secrets
+NEW_PW = os.environ.get("PLATFORM_ADMIN_PASSWORD") or secrets.token_urlsafe(12)
 BASE_DIR = Path(__file__).parent
 DB_PATH  = BASE_DIR / "data" / "compli.db"
 
@@ -169,16 +171,17 @@ if not pa:
     c.execute("""INSERT INTO users (id,name,email,password,role,is_active,is_platform_admin,tenant_id)
         VALUES (?,?,?,?,?,1,1,NULL)""",
         (str(uuid.uuid4()),"Platform Admin","platform@taxlycms.in",
-         hash_pw("platform@2025"),"superadmin"))
+         hash_pw(NEW_PW),"superadmin"))
     print("  ✓ Platform admin CREATED")
 else:
     c.execute("""UPDATE users SET
         is_platform_admin=1, tenant_id=NULL, is_active=1,
         password=? WHERE email='platform@taxlycms.in'""",
-        (hash_pw("platform@2025"),))
+        (hash_pw(NEW_PW),))
     print("  ✓ Platform admin FIXED (pa=1, tid=NULL, active=1, password reset)")
 
 conn.commit()
+print(f"  Platform admin password: {NEW_PW}")
 
 # ── Verify ────────────────────────────────────────────────────────────────────
 print("\n[VERIFY]")

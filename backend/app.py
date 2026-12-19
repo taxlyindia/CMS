@@ -27,7 +27,7 @@ from flask import Flask, request, jsonify, send_file, g, send_from_directory
 from werkzeug.utils import secure_filename
 
 from database import get_db, row, rows, hash_pw, init_db, write_audit_log, ensure_custom_placeholders_table, ensure_permission_tables
-from auth import login_required, require_role, platform_admin_required, make_token, hash_pw as auth_hash, verify_pw, can, get_token, DEFAULT_PERMISSIONS, ALL_MODULES, tenant_scope, rate_limit_login
+from auth import login_required, require_role, platform_admin_required, make_token, hash_pw as auth_hash, verify_pw, can, get_token, client_ip, token_hash, end_other_sessions, is_published_password, rate_limit_account, DEFAULT_PERMISSIONS, ALL_MODULES, tenant_scope, rate_limit_login
 from compliance import (run_compliance_checks, generate_document, build_context,
                         extract_placeholders, get_active_entities, AUTO_FILLED,
                         generate_company_master_pdf, generate_register_pdf,
@@ -260,6 +260,13 @@ _FRONTEND = next(
 )
 app = Flask(__name__, static_folder=str(BASE_DIR/"static"))
 
+@app.teardown_appcontext
+def _return_db_connections(exc=None):
+    """Return any connection a handler left open, so the pool cannot run dry."""
+    for conn in g.pop("_db_conns", []):
+        try: conn.close()
+        except Exception: pass
+
 @app.after_request
 def _security_headers(response):
     """Add security headers to every response."""
@@ -272,6 +279,32 @@ def _security_headers(response):
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
 
+_AUDIT_MODULE = {"companies": "company", "directors": "director", "dir-kyc": "director", "tasks": "task",
+                 "documents": "document", "document-templates": "document", "word-templates": "document",
+                 "users": "user", "auth": "user", "compliance-calendar": "filing", "mca-filings": "filing"}
+_AUDIT_VERB = {"POST": "created", "PUT": "updated", "PATCH": "updated", "DELETE": "deleted"}
+_AUDIT_SKIP = ("/api/alerts/sync-board-meetings", "/api/scheduler/run", "/api/templates/placeholders",
+               "/api/auth/logout-cookie", "/api/documents/generate")
+
+@app.after_request
+def _audit_changes(response):
+    """Record every successful change made by a signed-in user. Never stores submitted values."""
+    try:
+        if (request.method in _AUDIT_VERB and response.status_code < 300 and request.path.startswith("/api/")
+                and getattr(g, "user_id", None) and not getattr(g, "_audited", False)
+                and not request.path.startswith(_AUDIT_SKIP)):
+            parts = request.path.strip("/").split("/")[1:]
+            seg = parts[0] if parts else ""
+            extra = [p for p in parts[1:] if p not in (request.view_args or {}).values()]
+            ids = [str(v) for v in (request.view_args or {}).values()]
+            name = seg.replace("-", " ")
+            write_audit_log(g.user_id, " ".join([name] + [x.replace("-", " ") for x in extra] + ([] if extra and request.method == "POST" else [_AUDIT_VERB[request.method]])),
+                            _AUDIT_MODULE.get(seg, seg), ids[0] if ids else None, None,
+                            client_ip(), getattr(g, "tenant_id", None))
+    except Exception as e:
+        app.logger.warning(f"audit: {e}")
+    return response
+
 # ── CSRF protection (double-submit cookie pattern) ────────────────────────
 import secrets as _sec_mod
 
@@ -279,6 +312,9 @@ import secrets as _sec_mod
 CSRF_EXEMPT_PATHS = {
     '/api/auth/login',
     '/api/auth/check-email',
+    '/api/auth/forgot-password',         # used before sign-in; protected by the emailed link
+    '/api/auth/reset-password',
+    '/api/auth/reset-password/validate',
     '/api/auth/csrf-token',      # the endpoint that ISSUES the token
     '/api/setup/platform-admin',
     '/api/setup/status',
@@ -402,7 +438,7 @@ def internal_error(e):
     return jsonify({"error": "Internal server error"}), 500
 
 import os as _cors_os
-_ALLOWED_ORIGINS = _cors_os.environ.get('ALLOWED_ORIGINS', '*').split(',')
+_ALLOWED_ORIGINS = _cors_os.environ.get('ALLOWED_ORIGINS', 'https://taxlycms.com,https://www.taxlycms.com').split(',')
 CORS(app, resources={r'/api/*': {'origins': _ALLOWED_ORIGINS}})
 app.config["MAX_CONTENT_LENGTH"] = 10*1024*1024
 
@@ -466,23 +502,26 @@ def handle_500(e):
     import traceback as _tb
     tb = _tb.format_exc()
     app.logger.error("500 ERROR:\n" + tb)
-    # Return the last meaningful line of the traceback for frontend display
-    last_line = [l.strip() for l in tb.strip().splitlines() if l.strip()][-1]
-    return jsonify({"error": last_line, "detail": tb[-1200:]}), 500
+    return jsonify({"error": "Something went wrong. Please try again."}), 500
 
 @app.errorhandler(Exception)
 def handle_exception(e):
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return jsonify({"error": e.description}), e.code
     import traceback as _tb
     tb = _tb.format_exc()
     app.logger.error("UNHANDLED EXCEPTION:\n" + tb)
-    last_line = [l.strip() for l in tb.strip().splitlines() if l.strip()][-1]
-    return jsonify({"error": last_line, "detail": tb[-1200:]}), 500
+    return jsonify({"error": "Something went wrong. Please try again, or tell your administrator the time it happened."}), 500
 
 # ══ HELPERS ══════════════════════════════════════════════════════════════════
-def _kyc_due():
-    today = date.today()
-    yr = today.year if today.month>=4 else today.year-1
-    return f"{yr+1}-09-30"
+def _kyc_due(last_filed=None):
+    """DIR-3 KYC is due once every three financial years, by 30 June (Rule 12A, from 31 Mar 2026).
+    A KYC filed in FY 2025-26 is next due by 30 June 2028. Returns None when the last filing is unknown."""
+    d = _to_date(last_filed)
+    if not d: return None
+    fy_end = d.year + 1 if d.month >= 4 else d.year
+    return f"{fy_end+2}-06-30"
 
 def _kyc_status(due_str):
     if not due_str: return "pending"
@@ -540,16 +579,28 @@ def statics(fn): return send_from_directory(str(BASE_DIR/"static"),fn)
 # ══ AUTH ═════════════════════════════════════════════════════════════════════
 @app.route("/api/auth/login", methods=["POST"])
 def login():
-    _ip = request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
+    _ip = client_ip()
     if not rate_limit_login(_ip):
         return jsonify({"error": "Too many login attempts — try again in 1 minute"}), 429
     d=request.get_json(silent=True, force=True) or {}
     email=(d.get("email") or "").strip().lower(); pw=d.get("password") or ""
     if not email or not pw: return jsonify({"error":"Email and password required"}),400
+    if not rate_limit_account(email): return jsonify({"error":"Too many attempts for this account. Try again in 5 minutes."}),429
     conn=get_db(); c=conn.cursor()
     c.execute("SELECT * FROM users WHERE email=%s AND is_active=1",(email,))
     user=row(c.fetchone())
-    if not user or not verify_pw(pw, user["password"]): conn.close(); return jsonify({"error":"Invalid credentials"}),401
+    if not user or not verify_pw(pw, user["password"]):
+        conn.close()
+        if user: write_audit_log(user["id"], "login failed", "user", user["id"], None, _ip, user.get("tenant_id"))
+        return jsonify({"error":"Invalid credentials"}),401
+    if is_published_password(pw):
+        conn.close(); return jsonify({"error": "This sample password is public, so it is blocked. Set a new one with Forgot password, or ask your administrator."}), 403
+    if user.get("totp_enabled") and user.get("totp_secret"):
+        code = str(d.get("totp_code") or "").replace(" ", "")
+        if not code:
+            conn.close(); return jsonify({"error": "Enter the 6-digit code from your authenticator app", "requires_2fa": True}), 401
+        if not (_TOTP_AVAILABLE and pyotp.TOTP(user["totp_secret"]).verify(code, valid_window=1)):
+            conn.close(); return jsonify({"error": "That code is not right. Please try again.", "requires_2fa": True}), 401
     # ── Auto-upgrade legacy SHA-256 hash to bcrypt on first successful login ──
     stored = user["password"]
     if not (stored.startswith("$2b$") or stored.startswith("$2a$")):
@@ -568,8 +619,11 @@ def login():
                 conn.close(); return jsonify({"error":f"Account is {_t_status}. Contact support."}),403
     c.execute("UPDATE users SET last_login=NOW() WHERE id=%s",(user["id"],))
     conn.commit(); conn.close()
+    token = make_token(user["id"],user["role"],user["name"],user.get("tenant_id"),is_pa)
+    _record_session(user["id"], token, _ip, request.headers.get("User-Agent", ""))
+    write_audit_log(user["id"], "login", "user", user["id"], None, _ip, user.get("tenant_id"))
     return jsonify({
-        "token": make_token(user["id"],user["role"],user["name"],user.get("tenant_id"),is_pa),
+        "token": token,
         "user":  {"id":user["id"],"name":user["name"],"email":user["email"],"role":user["role"]},
         "is_platform_admin": is_pa,
         "tenant_id": user.get("tenant_id"),
@@ -584,13 +638,14 @@ def me(): return jsonify({"id":g.user["id"],"name":g.user["name"],"email":g.user
 def change_password():
     d=request.get_json(silent=True, force=True) or {}
     old=d.get("old_password",""); new=d.get("new_password","")
-    if not old or not new or len(new)<6: return jsonify({"error":"Valid passwords required (min 6 chars)"}),400
+    if not old or not new or len(new)<8 or is_published_password(new): return jsonify({"error":"New password must be at least 8 characters"}),400
     conn=get_db(); c=conn.cursor()
     c.execute("SELECT password FROM users WHERE id=%s",(g.user_id,))
     r=c.fetchone()
     _rpw = r['password'] if isinstance(r,dict) else r[0]
     if not r or not verify_pw(old, _rpw): conn.close(); return jsonify({"error":"Current password incorrect"}),400
     c.execute("UPDATE users SET password=%s WHERE id=%s",(hash_pw(new),g.user_id))
+    end_other_sessions(c, g.user_id, get_token())
     conn.commit(); conn.close(); return jsonify({"success":True})
 
 # ══ USERS ════════════════════════════════════════════════════════════════════
@@ -602,14 +657,7 @@ def check_email():
     email = (d.get("email") or "").strip().lower()
     if not email:
         return jsonify({"exists": False}), 200
-    conn = get_db(); c = conn.cursor()
-    c.execute("SELECT is_active FROM users WHERE email=%s", (email,))
-    r = c.fetchone()
-    conn.close()
-    if not r:
-        return jsonify({"exists": False}), 200
-    is_active = (r.get("is_active") if isinstance(r, dict) else r[0])
-    return jsonify({"exists": True, "active": bool(is_active)}), 200
+    return jsonify({"exists": True, "active": True}), 200   # same answer for every address
 
 @app.route("/api/users")
 @require_role("superadmin", "manager")
@@ -762,10 +810,11 @@ def delete_user(uid):
 def reset_user_password(uid):
     d = request.get_json(silent=True, force=True) or {}
     new_pw = d.get("password", "")
-    if len(new_pw) < 6:
-        return jsonify({"error": "Password must be at least 6 characters"}), 400
+    if len(new_pw) < 8 or is_published_password(new_pw):
+        return jsonify({"error": "Password must be at least 8 characters"}), 400
     conn = get_db(); c = conn.cursor()
     c.execute("UPDATE users SET password=%s WHERE id=%s", (hash_pw(new_pw), uid))
+    end_other_sessions(c, uid)
     conn.commit(); conn.close()
     return jsonify({"success": True})
 
@@ -788,17 +837,17 @@ def dashboard():
     # ── Tenant scope ──────────────────────────────────────────────────────────
     # All queries scoped to current tenant
     if tid:
-        t_scope   = "AND COALESCE(t.tenant_id,%s)=%s"
+        t_scope   = "AND (t.tenant_id=%s OR (t.tenant_id IS NULL AND t.company_id IN (SELECT id FROM companies WHERE tenant_id=%s)))"
         t_params  = [tid, tid]
-        co_scope  = "AND COALESCE(co.tenant_id,%s)=%s"
+        co_scope  = "AND (co.tenant_id=%s OR co.tenant_id=%s)"
         co_params = [tid, tid]
-        a_scope   = "AND COALESCE(a.tenant_id,%s)=%s"
+        a_scope   = "AND (a.tenant_id=%s OR (a.tenant_id IS NULL AND a.company_id IN (SELECT id FROM companies WHERE tenant_id=%s)))"
         a_params  = [tid, tid]
-        d_scope   = "AND COALESCE(d.tenant_id,%s)=%s"
+        d_scope   = "AND (d.tenant_id=%s OR (d.tenant_id IS NULL AND d.company_id IN (SELECT id FROM companies WHERE tenant_id=%s)))"
         d_params  = [tid, tid]
-        dsc_scope = "AND COALESCE(dr.tenant_id,%s)=%s"
+        dsc_scope = "AND (dr.tenant_id=%s OR (dr.tenant_id IS NULL AND dr.company_id IN (SELECT id FROM companies WHERE tenant_id=%s)))"
         dsc_params= [tid, tid]
-        m_scope   = "AND COALESCE(m.tenant_id,%s)=%s"
+        m_scope   = "AND (m.tenant_id=%s OR (m.tenant_id IS NULL AND m.company_id IN (SELECT id FROM companies WHERE tenant_id=%s)))"
         m_params  = [tid, tid]
     else:
         t_scope = co_scope = a_scope = d_scope = dsc_scope = m_scope = ""
@@ -1272,7 +1321,7 @@ def create_director():
             # Column doesn't exist yet — rollback to savepoint to keep transaction healthy
             try: c.execute("ROLLBACK TO SAVEPOINT sp_mca_notes")
             except Exception: pass
-    last_kyc=_dt(d.get("last_kyc_date")); due=_kyc_due()
+    last_kyc=_dt(d.get("last_kyc_date")); due=_dt(d.get("next_due_date")) or _kyc_due(last_kyc)
     c.execute("INSERT INTO director_kyc (id,director_id,last_kyc_date,next_due_date,kyc_status,tenant_id) VALUES (%s,%s,%s,%s,%s,%s)",
               (str(uuid.uuid4()),did,last_kyc,due,_kyc_status(due),g.tenant_id))
     conn.commit()
@@ -1325,7 +1374,7 @@ def update_director(did):
             )
         # Update KYC if KYC fields sent
         if "last_kyc_date" in d or "next_due_date" in d:
-            due      = _dt(d["next_due_date"]) if d.get("next_due_date") else _kyc_due()
+            due      = _dt(d["next_due_date"]) if d.get("next_due_date") else _kyc_due(d.get("last_kyc_date"))
             st       = _kyc_status(due)
             last_kyc = _dt(d["last_kyc_date"]) if d.get("last_kyc_date") else None
             now_iso  = _dt2.datetime.utcnow().isoformat()
@@ -1692,6 +1741,7 @@ def create_shareholder():
         conn=get_db(); c=conn.cursor()
         q="SELECT sh.*,co.name AS company_name FROM shareholders sh LEFT JOIN companies co ON sh.company_id=co.id WHERE sh.is_active=1"
         p=[]
+        if g.tenant_id: q+=" AND co.tenant_id=%s"; p.append(g.tenant_id)
         if cid: q+=" AND sh.company_id=%s"; p.append(cid)
         q+=" ORDER BY sh.name"
         c.execute(q,p); result=rows(c.fetchall()); conn.close()
@@ -1899,8 +1949,8 @@ def transfer_shares():
              g.tenant_id, _dt2.datetime.utcnow().isoformat()))
 
         conn.commit()
-        write_audit_log(g.user_id, g.tenant_id, "share_transfer", company_id,
-                        {"transferor_id": transferor_id, "shares": shares_to_xfer, "type": transfer_type})
+        write_audit_log(g.user_id, "share transfer", "shareholder", company_id,
+                        {"transferor_id": transferor_id, "shares": shares_to_xfer, "type": transfer_type}, client_ip(), g.tenant_id)
         return jsonify({
             "success":          True,
             "new_folio_no":     new_folio_no,
@@ -2222,6 +2272,9 @@ def list_doc_templates():
     cat=request.args.get("category",""); conn=get_db(); c=conn.cursor()
     q="SELECT id,name,category,description,placeholders,is_system,is_active,created_at FROM document_templates WHERE is_active=1"
     params=[]
+    if g.tenant_id:
+        q += " AND (is_system=1 OR tenant_id=%s OR (tenant_id IS NULL AND created_by IN (SELECT id FROM users WHERE tenant_id=%s)))"
+        params += [g.tenant_id, g.tenant_id]
     if cat: q+=" AND category=%s"; params.append(cat)
     _tpl_q = request.args.get("q","").strip()
     if _tpl_q:
@@ -2885,7 +2938,8 @@ def list_charges():
                      JOIN companies co ON ch.company_id=co.id WHERE ch.company_id=%s ORDER BY ch.date_of_creation DESC""",(cid,))
     else:
         c.execute("""SELECT ch.*,co.name as company_name FROM charges ch
-                     JOIN companies co ON ch.company_id=co.id ORDER BY ch.date_of_creation DESC""")
+                     JOIN companies co ON ch.company_id=co.id
+                     WHERE (%s IS NULL OR co.tenant_id=%s) ORDER BY ch.date_of_creation DESC""", (g.tenant_id, g.tenant_id))
     return jsonify(rows(c.fetchall()))
 
 @app.route("/api/charges", methods=["POST"])
@@ -2939,7 +2993,8 @@ def list_director_interests():
         c.execute("SELECT * FROM director_interests WHERE company_id=%s ORDER BY date_of_disclosure DESC",(cid,))
     else:
         c.execute("""SELECT di.*,co.name as company_name FROM director_interests di
-                     JOIN companies co ON di.company_id=co.id ORDER BY di.date_of_disclosure DESC""")
+                     JOIN companies co ON di.company_id=co.id
+                     WHERE (%s IS NULL OR co.tenant_id=%s) ORDER BY di.date_of_disclosure DESC""", (g.tenant_id, g.tenant_id))
     return jsonify(rows(c.fetchall()))
 
 @app.route("/api/director-interests", methods=["POST"])
@@ -3083,7 +3138,8 @@ def list_esop_grants():
         c.execute("SELECT * FROM esop_grants WHERE company_id=%s ORDER BY grant_date DESC",(cid,))
     else:
         c.execute("""SELECT eg.*,co.name as company_name FROM esop_grants eg
-                     JOIN companies co ON eg.company_id=co.id ORDER BY eg.grant_date DESC""")
+                     JOIN companies co ON eg.company_id=co.id
+                     WHERE (%s IS NULL OR co.tenant_id=%s) ORDER BY eg.grant_date DESC""", (g.tenant_id, g.tenant_id))
     return jsonify(rows(c.fetchall()))
 
 @app.route("/api/esop-grants", methods=["POST"])
@@ -3136,7 +3192,8 @@ def list_investments():
         c.execute("SELECT * FROM investments WHERE company_id=%s ORDER BY date_of_investment DESC",(cid,))
     else:
         c.execute("""SELECT i.*,co.name as company_name FROM investments i
-                     JOIN companies co ON i.company_id=co.id ORDER BY i.date_of_investment DESC""")
+                     JOIN companies co ON i.company_id=co.id
+                     WHERE (%s IS NULL OR co.tenant_id=%s) ORDER BY i.date_of_investment DESC""", (g.tenant_id, g.tenant_id))
     return jsonify(rows(c.fetchall()))
 
 @app.route("/api/investments", methods=["POST"])
@@ -3186,7 +3243,8 @@ def list_loans():
         c.execute("SELECT * FROM loans_guarantees WHERE company_id=%s ORDER BY date_of_transaction DESC",(cid,))
     else:
         c.execute("""SELECT lg.*,co.name as company_name FROM loans_guarantees lg
-                     JOIN companies co ON lg.company_id=co.id ORDER BY lg.date_of_transaction DESC""")
+                     JOIN companies co ON lg.company_id=co.id
+                     WHERE (%s IS NULL OR co.tenant_id=%s) ORDER BY lg.date_of_transaction DESC""", (g.tenant_id, g.tenant_id))
     return jsonify(rows(c.fetchall()))
 
 @app.route("/api/loans-guarantees", methods=["POST"])
@@ -3240,7 +3298,8 @@ def list_rpt():
         c.execute("SELECT * FROM related_party_transactions WHERE company_id=%s ORDER BY date_of_transaction DESC",(cid,))
     else:
         c.execute("""SELECT r.*,co.name as company_name FROM related_party_transactions r
-                     JOIN companies co ON r.company_id=co.id ORDER BY r.date_of_transaction DESC""")
+                     JOIN companies co ON r.company_id=co.id
+                     WHERE (%s IS NULL OR co.tenant_id=%s) ORDER BY r.date_of_transaction DESC""", (g.tenant_id, g.tenant_id))
     return jsonify(rows(c.fetchall()))
 
 @app.route("/api/related-party-transactions", methods=["POST"])
@@ -3303,7 +3362,9 @@ def list_compliance_calendar():
     if g.tenant_id: q += " AND cc.tenant_id=%s";  p.append(g.tenant_id)
     if cid:         q += " AND cc.company_id=%s"; p.append(cid)
     if fy:          q += " AND cc.financial_year=%s"; p.append(fy)
-    if stat:        q += " AND cc.status=%s"; p.append(stat)
+    if stat == "overdue":
+        q += " AND (cc.status='overdue' OR (cc.status='pending' AND cc.due_date<%s))"; p.append(date.today().isoformat())
+    elif stat:      q += " AND cc.status=%s"; p.append(stat)
     q += " ORDER BY cc.due_date ASC"
     c.execute(q, p); result = rows(c.fetchall()); conn.close()
     return jsonify(result)
@@ -3324,7 +3385,7 @@ def compliance_calendar_ical():
         return jsonify({"error": "Invalid or expired token"}), 401
     g.user_id   = payload.get("sub","")
     g.role      = payload.get("role","")
-    g.tenant_id = payload.get("tenant_id")
+    g.tenant_id = payload.get("tid")
     cid = request.args.get("company_id","")
     conn = get_db(); c = conn.cursor()
     q = """SELECT cc.*, co.name AS company_name FROM compliance_calendar cc
@@ -3367,6 +3428,10 @@ def create_calendar_entry():
         return jsonify({"error": "company_id, form_code, due_date required"}), 400
     eid = str(uuid.uuid4())
     conn = get_db(); c = conn.cursor()
+    if g.tenant_id:
+        c.execute("SELECT id FROM companies WHERE id=%s AND tenant_id=%s", (d["company_id"], g.tenant_id))
+        if not c.fetchone():
+            conn.close(); return jsonify({"error": "Company not found"}), 404
     c.execute("""INSERT INTO compliance_calendar
                  (id, tenant_id, company_id, form_code, form_name, due_date, financial_year, status)
                  VALUES (%s,%s,%s,%s,%s,%s,%s,'pending')""",
@@ -3386,8 +3451,8 @@ def update_calendar_entry(eid):
         return jsonify({"error": "Nothing to update"}), 400
     conn = get_db(); c = conn.cursor()
     set_clause = ", ".join(f"{k}=%s" for k in fields)
-    c.execute(f"UPDATE compliance_calendar SET {set_clause} WHERE id=%s",
-              list(fields.values()) + [eid])
+    c.execute(f"UPDATE compliance_calendar SET {set_clause} WHERE id=%s" + (" AND tenant_id=%s" if g.tenant_id else ""),
+              list(fields.values()) + [eid] + ([g.tenant_id] if g.tenant_id else []))
     conn.commit(); conn.close()
     write_audit_log(g.user_id, "compliance_calendar.update", "filing", eid,
                     str(d), request.remote_addr, g.tenant_id)
@@ -3413,20 +3478,24 @@ def seed_compliance_calendar():
         ("MGT-7A",  "Annual Return (Small Company)",         date(fy_start+1, 11, 29)),
         ("AOC-4",   "Financial Statements",                  date(fy_start+1, 10, 29)),
         ("ADT-1",   "Auditor Appointment",                   date(fy_start+1, 10, 14)),
-        ("DIR-3 KYC","Director KYC",                         date(fy_start+1, 9, 30)),
         ("DPT-3",   "Return of Deposits",                    date(fy_start+1, 6, 30)),
-        ("MSME-1",  "Outstanding dues to MSME (H1)",         date(fy_start+1, 4, 30)),
-        ("MSME-1",  "Outstanding dues to MSME (H2)",         date(fy_start+1, 10, 31)),
-        ("BEN-2",   "Beneficial Ownership Return",           date(fy_start+1, 4, 30)),
-        ("INC-20A", "Commencement of Business Declaration",  date(fy_start, 9, 30)),
-        ("NFRA-2",  "Annual Return to NFRA",                 date(fy_start+1, 11, 15)),
+        ("MSME-1",  "Outstanding dues to MSME (Apr-Sep)",    date(fy_start, 10, 31)),
+        ("MSME-1",  "Outstanding dues to MSME (Oct-Mar)",    date(fy_start+1, 4, 30)),
     ]
     conn = get_db(); c = conn.cursor()
+    if g.tenant_id:
+        c.execute("SELECT id FROM companies WHERE id=%s AND tenant_id=%s", (cid, g.tenant_id))
+        if not c.fetchone():
+            conn.close(); return jsonify({"error": "Company not found"}), 404
     created = 0
     for form_code, form_name, due in deadlines:
         # Skip if already exists
-        c.execute("SELECT id FROM compliance_calendar WHERE company_id=%s AND form_code=%s AND financial_year=%s",
-                  (cid, form_code, fy))
+        if form_code == "MSME-1":   # filed twice a year
+            c.execute("SELECT id FROM compliance_calendar WHERE company_id=%s AND form_code=%s AND financial_year=%s AND due_date=%s",
+                      (cid, form_code, fy, due.isoformat()))
+        else:
+            c.execute("SELECT id FROM compliance_calendar WHERE company_id=%s AND form_code=%s AND financial_year=%s",
+                      (cid, form_code, fy))
         if c.fetchone():
             continue
         c.execute("""INSERT INTO compliance_calendar
@@ -3605,12 +3674,13 @@ def run_custom_alert_rules():
             "dsc":      ("dsc_records",    "id", "holder_name"),
             "filing":   ("compliance_calendar", "id", "form_name"),
         }
-        if entity_type not in table_map:
+        if entity_type not in table_map or not str(col_field).isidentifier():
             continue
         tbl, id_col, name_col = table_map[entity_type]
         q = f"SELECT {id_col}, {name_col}, {col_field} FROM {tbl} WHERE {col_field}<=%s"
         p = [threshold_date.isoformat()]
         if cid: q += " AND company_id=%s"; p.append(cid)
+        if g.tenant_id: q += " AND company_id IN (SELECT id FROM companies WHERE tenant_id=%s)"; p.append(g.tenant_id)
         try:
             c.execute(q, p)
             entities = c.fetchall()
@@ -3649,6 +3719,9 @@ def list_alerts():
               LEFT JOIN companies co ON a.company_id = co.id
               WHERE a.status = 'active'"""
     params = []
+    if g.tenant_id:
+        base += " AND (co.tenant_id=%s OR (co.id IS NULL AND a.tenant_id=%s))"
+        params += [g.tenant_id, g.tenant_id]
 
     if role == "superadmin":
         # ── Super Admin: all alerts ──────────────────────────────────────────
@@ -3850,8 +3923,9 @@ def sync_board_meeting_alerts(company_id=None, tenant_id=None):
         c.execute("""SELECT meeting_date FROM meetings
                      WHERE company_id=%s
                        AND meeting_type='Board'
-                       AND status IN ('held','completed','scheduled','minutes_approved')
-                     ORDER BY meeting_date ASC""", (cid,))
+                       AND (status IN ('held','completed','minutes_approved')
+                            OR (status='scheduled' AND meeting_date > %s))
+                     ORDER BY meeting_date ASC""", (cid, today.isoformat()))  # taxly-back-1
         raw_dates = [r['meeting_date'] if isinstance(r, dict) else r[0]
                      for r in c.fetchall()]
 
@@ -3932,7 +4006,8 @@ def sync_board_meeting_alerts(company_id=None, tenant_id=None):
                     title = f"120-Day Board Meeting Gap Alert ({cname})"
                     msg   = (f"Last Board Meeting: {last_held.strftime('%d %b %Y')}. "
                              f"Must hold next by {gap_deadline.strftime('%d %b %Y')} "
-                             f"(120-day rule). {days_left} days remaining — no meeting scheduled.")
+                             f"(120-day rule). " + (f"{days_left} days remaining" if days_left >= 0 else f"OVERDUE by {-days_left} days")
+                             + " — no meeting scheduled.")
 
                 _bmc_upsert(c, conn, cid, ctid, key, title, msg, gap_deadline, sev)
 
@@ -3959,7 +4034,7 @@ def sync_board_meeting_alerts_route():
         return jsonify({"success": True, "message": "Board meeting compliance alerts synced."})
     except Exception as e:
         import traceback
-        return jsonify({"error": str(e), "detail": str(_ex)[:200] if app.debug else "Internal error"}), 500
+        return jsonify({"error": str(e), "detail": str(e)[:200] if app.debug else "Internal error"}), 500
 
 
 # ══ TASKS ════════════════════════════════════════════════════════════════════
@@ -4614,7 +4689,7 @@ def bulk_upload(module):
         return s if s and s.lower() not in ("none","null","nan") else default
 
     def get_co_id(cin):
-        c.execute("SELECT id FROM companies WHERE cin=%s", (cin,))
+        c.execute("SELECT id FROM companies WHERE cin=%s AND (%s IS NULL OR tenant_id=%s)", (cin, g.tenant_id, g.tenant_id))
         r = c.fetchone()
         return (list(r.values())[0] if isinstance(r,dict) else r[0]) if r else None
 
@@ -4664,7 +4739,7 @@ def bulk_upload(module):
                 elif module == "directors_kyc":
                     din = safe(row[0]); kyc_date = safe(row[1])
                     if not din or not kyc_date: skipped += 1; continue
-                    c.execute("SELECT id FROM directors WHERE din=%s", (din,))
+                    c.execute("SELECT d.id FROM directors d JOIN companies co ON d.company_id=co.id WHERE d.din=%s AND (%s IS NULL OR co.tenant_id=%s)", (din, g.tenant_id, g.tenant_id))
                     dr = c.fetchone()
                     if not dr:
                         errors.append(f"Row {ri}: DIN '{din}' not found"); skipped += 1; continue
@@ -4672,7 +4747,7 @@ def bulk_upload(module):
                     c.execute("""UPDATE director_kyc SET last_kyc_date=%s,kyc_status='filed',
                                  next_due_date=%s,updated_at=NOW()
                                  WHERE director_id=%s""",
-                              (_dt(kyc_date), _kyc_due(), dr_id))
+                              (_dt(kyc_date), _kyc_due(kyc_date), dr_id))
                     if c.rowcount: inserted += 1
                     else: skipped += 1
 
@@ -4941,7 +5016,7 @@ def list_custom_placeholders():
     """List all manually defined custom placeholders."""
     conn = get_db(); c = conn.cursor()
     try:
-        c.execute("SELECT * FROM custom_placeholders ORDER BY name")
+        c.execute("SELECT * FROM custom_placeholders WHERE (%s IS NULL OR created_by IN (SELECT id FROM users WHERE tenant_id=%s)) ORDER BY name", (g.tenant_id, g.tenant_id))
         result = rows(c.fetchall())
     except:
         result = []
@@ -5064,7 +5139,7 @@ def list_presets():
     """List all saved permission presets."""
     conn = get_db(); c = conn.cursor()
     try:
-        c.execute("SELECT * FROM permission_presets ORDER BY name")
+        c.execute("SELECT * FROM permission_presets WHERE (%s IS NULL OR created_by IN (SELECT id FROM users WHERE tenant_id=%s)) ORDER BY name", (g.tenant_id, g.tenant_id))
         result = rows(c.fetchall())
     except: result = []
     conn.close()
@@ -5133,7 +5208,7 @@ def compliance_dashboard():
 
     # Alert counts
     c.execute("SELECT severity, COUNT(*) as cnt FROM alerts WHERE status='active'"
-              + (" AND tenant_id=%s" % ("%s",) if tid else ""),
+              + (" AND company_id IN (SELECT id FROM companies WHERE tenant_id=%s)" if tid else "") + " GROUP BY severity",
               ([tid] if tid else []))
     alert_rows = c.fetchall()
     alerts_by_sev = {}
@@ -5940,10 +6015,10 @@ def _startup():
 # ══════════════════════════════════════════════════════════════════════════════
 _MCA_DEADLINES = [
     # (form, description, month, day, note)
-    ("MGT-7",  "Annual Return",                                  9, 29, "Within 60 days of AGM (assumed AGM on 30 Sep)"),
+    ("MGT-7",  "Annual Return",                                  11, 29, "Within 60 days of AGM (assumed AGM on 30 Sep)"),
     ("AOC-4",  "Financial Statements",                           10, 29, "Within 30 days of AGM"),
     ("ADT-1",  "Auditor Appointment",                            10, 14, "Within 15 days of AGM"),
-    ("DIR-3 KYC", "Director KYC",                               9, 30, "Annual KYC by 30 Sep"),
+    ("DIR-3 KYC", "Director KYC",                               None, None, "Once every three financial years, by 30 Jun. See each director's date on the DIR-KYC page"),
     ("DPT-3",  "Deposits / Loans Return",                        6, 30, "Annual return of outstanding deposits by 30 Jun"),
     ("MSME-1", "MSME Outstanding Payments",                      4, 30, "Half-yearly: Oct–Mar due by 30 Apr"),
     ("MSME-1", "MSME Outstanding Payments (H2)",                10, 31, "Half-yearly: Apr–Sep due by 31 Oct"),
@@ -5956,7 +6031,7 @@ _MCA_DEADLINES = [
     ("CHG-4",  "Charge Satisfaction",                            None, None, "Within 30 days of satisfaction (event-based)"),
     ("BEN-2",  "Significant Beneficial Owner",                   None, None, "Within 30 days of receipt of BEN-1 (event-based)"),
     ("CRA-4",  "Cost Audit Report",                              9, 27, "Within 30 days of cost auditor's report (if applicable)"),
-    ("MGT-7A", "Abridged Annual Return (OPC/Small)",             9, 29, "For OPC/Small Companies — same window as MGT-7"),
+    ("MGT-7A", "Abridged Annual Return (OPC/Small)",             11, 29, "For OPC/Small Companies — same window as MGT-7"),
     ("AOC-4 CFS", "Consolidated Financial Statements",          10, 29, "If holding company — same window as AOC-4"),
     ("FC-4",   "Annual Return (Foreign Company)",                12, 31, "Within 60 days of last day of financial year"),
     ("LLP-11", "LLP Annual Return",                              5, 30, "Within 60 days of end of financial year"),
@@ -6249,34 +6324,8 @@ def totp_disable():
 
 @app.route("/api/auth/2fa/validate", methods=["POST"])
 def totp_validate():
-    """
-    Second-step login: validate TOTP code after password check.
-    Expects {"user_id": "...", "code": "123456"} in the request body.
-    Returns a JWT on success.
-    """
-    if not _TOTP_AVAILABLE:
-        return jsonify({"error": "2FA not available"}), 501
-    _ensure_totp_columns()
-    d = request.get_json(silent=True) or {}
-    user_id = d.get("user_id", "")
-    code    = str(d.get("code", "")).strip()
-    conn = get_db(); c = conn.cursor()
-    c.execute("SELECT * FROM users WHERE id=%s AND is_active=1", (user_id,))
-    user = row(c.fetchone())
-    if not user:
-        conn.close(); return jsonify({"error": "User not found"}), 401
-    secret = user.get("totp_secret")
-    if not secret or not user.get("totp_enabled"):
-        conn.close(); return jsonify({"error": "2FA not enabled for this user"}), 400
-    if not pyotp.TOTP(secret).verify(code, valid_window=1):
-        conn.close(); return jsonify({"error": "Invalid 2FA code"}), 401
-    c.execute("UPDATE users SET last_login=NOW() WHERE id=%s", (user_id,))
-    conn.commit(); conn.close()
-    is_pa = bool(user.get("is_platform_admin", 0))
-    return jsonify({
-        "token": make_token(user["id"], user["role"], user["name"], user.get("tenant_id"), is_pa),
-        "user": {"id": user["id"], "name": user["name"], "email": user["email"], "role": user["role"]},
-    })
+    """Retired: it accepted a code without a password. /api/auth/login now checks both."""
+    return jsonify({"error": "Sign in with your password and code together"}), 410
 
 @app.route("/api/auth/2fa/status")
 @login_required
@@ -6579,6 +6628,8 @@ def forgot_password():
     _ensure_password_reset_table()
     d = request.get_json(silent=True) or {}
     email = (d.get("email") or "").strip().lower()
+    if email and not rate_limit_account("reset:" + email):
+        return jsonify({"message": "If that email is registered you will receive a reset link."}), 200
     if not email:
         return jsonify({"message": "If that email is registered you will receive a reset link."}), 200
 
@@ -6599,7 +6650,7 @@ def forgot_password():
         conn.commit()
 
         # Build reset URL (frontend handles the form)
-        reset_url = os.environ.get("FRONTEND_URL", "http://localhost:5000").rstrip("/")
+        reset_url = os.environ.get("FRONTEND_URL", "https://taxlycms.com").rstrip("/")
         reset_url += f"/#/reset-password?token={raw_token}"
 
         html = f"""
@@ -6660,6 +6711,7 @@ def reset_password():
 
     # All good — update password and mark token used
     c.execute("UPDATE users SET password=%s WHERE id=%s", (hash_pw(new_pw), rec["user_id"]))
+    end_other_sessions(c, rec["user_id"])
     c.execute("UPDATE password_reset_tokens SET used=1 WHERE token_hash=%s", (token_hash,))
     conn.commit(); conn.close()
     return jsonify({"success": True, "message": "Password updated successfully. You can now log in."})
@@ -6815,7 +6867,7 @@ def portal_view(token):
 
     alerts_list = qrows(
         "SELECT title, due_date, severity, status, alert_type "
-        "FROM alerts WHERE company_id=%s AND status!='resolved' "
+        "FROM alerts WHERE company_id=%s AND status='active' "
         "ORDER BY due_date ASC LIMIT 15",
         (co_id,)) if can_show('alerts') else []
 
@@ -7314,8 +7366,8 @@ def resign_director(did):
         c.execute("SELECT * FROM directors WHERE id=%s", (did,))
         result = row(c.fetchone())
         conn.close()
-        write_audit_log(g.user_id, g.tenant_id, "director_resign", did,
-                        {"date": resign_date, "reason": reason})
+        write_audit_log(g.user_id, "director resigned", "director", did,
+                        {"date": resign_date, "reason": reason}, client_ip(), g.tenant_id)
         return jsonify({"success": True, "director": result})
     except Exception as e:
         try: conn.rollback(); conn.close()
@@ -7391,7 +7443,7 @@ Output ONLY the document text, no explanations."""
                 result = _json.loads(resp.read())
                 text = ''.join(b['text'] for b in result.get('content', []) if b.get('type') == 'text')
                 if text:
-                    write_audit_log(g.user_id, g.tenant_id, 'ai_draft', None, {'type': doc_type})
+                    write_audit_log(g.user_id, 'ai draft', 'document', None, {'type': doc_type}, client_ip(), g.tenant_id)
                     return jsonify({'content': text, 'type': doc_label})
         except Exception as e:
             # Fall through to template-based draft
@@ -7428,7 +7480,7 @@ def esign_send():
         db.commit()
     except Exception:
         db.rollback()
-    write_audit_log(g.user_id, g.tenant_id, 'esign_send', None, {'provider': provider, 'ref': ref_id})
+    write_audit_log(g.user_id, 'e-sign request', 'document', None, {'provider': provider, 'ref': ref_id}, client_ip(), g.tenant_id)
     return jsonify({'success': True, 'request_id': ref_id, 'provider': provider,
                     'message': f'Configured {provider} API key to enable actual sending.'})
 
@@ -7446,7 +7498,9 @@ def esign_requests():
 @app.route('/api/esign/status/<req_id>', methods=['GET'])
 @login_required
 def esign_status(req_id):
-    rec = row("SELECT * FROM esign_requests WHERE id=%s AND tenant_id=%s", (req_id, g.tenant_id))
+    conn = get_db(); c = conn.cursor()
+    c.execute("SELECT * FROM esign_requests WHERE id=%s AND tenant_id=%s", (req_id, g.tenant_id))
+    rec = row(c.fetchone()); conn.close()
     if not rec:
         return jsonify({'error': 'Not found'}), 404
     return jsonify({**rec, 'reference': req_id, 'signatories': []})
@@ -7477,7 +7531,7 @@ def portal_generate_link():
         db.commit()
     except Exception:
         db.rollback()
-    write_audit_log(g.user_id, g.tenant_id, 'portal_link_created', None, {'token': token})
+    write_audit_log(g.user_id, 'portal link created', 'company', None, None, client_ip(), g.tenant_id)
     return jsonify({'success': True, 'token': token,
                     'url': request.host_url.rstrip('/') + '/portal/' + token})
 
@@ -8185,7 +8239,7 @@ def _record_session(user_id: str, token: str, ip: str, ua: str):
                   (sid, user_id, token_hash, device, ip, ua[:200], expires.isoformat()))
         conn.commit(); conn.close()
     except Exception as e:
-        app.logger.debug(f"session record failed: {e}")
+        app.logger.warning(f"session record failed: {e}")
 
 @app.route("/api/auth/sessions")
 @login_required
@@ -8211,7 +8265,7 @@ def revoke_session(sid):
 def revoke_all_sessions():
     _ensure_sessions_table()
     conn = get_db(); c = conn.cursor()
-    c.execute("UPDATE user_sessions SET is_active=0 WHERE user_id=%s", (g.user_id,))
+    end_other_sessions(c, g.user_id, get_token())
     conn.commit(); conn.close()
     return jsonify({"success": True})
 
@@ -8226,18 +8280,27 @@ def login_cookie():
     Same as /api/auth/login but sets token in httpOnly cookie instead of JSON body.
     Prevents XSS token theft. Frontend should call this endpoint and omit Authorization header.
     """
-    _ip = request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
+    _ip = client_ip()
     if not rate_limit_login(_ip):
         return jsonify({"error": "Too many login attempts — try again in 1 minute"}), 429
     d = request.get_json(silent=True, force=True) or {}
     email = (d.get("email") or "").strip().lower()
     pw    = d.get("password") or ""
     if not email or not pw: return jsonify({"error": "Email and password required"}), 400
+    if not rate_limit_account(email): return jsonify({"error": "Too many attempts for this account. Try again in 5 minutes."}), 429
     conn = get_db(); c = conn.cursor()
     c.execute("SELECT * FROM users WHERE email=%s AND is_active=1", (email,))
     user = row(c.fetchone())
     if not user or not verify_pw(pw, user["password"]):
         conn.close(); return jsonify({"error": "Invalid credentials"}), 401
+    if is_published_password(pw):
+        conn.close(); return jsonify({"error": "This sample password is public, so it is blocked. Set a new one with Forgot password, or ask your administrator."}), 403
+    if user.get("totp_enabled") and user.get("totp_secret"):
+        code = str(d.get("totp_code") or "").replace(" ", "")
+        if not code:
+            conn.close(); return jsonify({"error": "Enter the 6-digit code from your authenticator app", "requires_2fa": True}), 401
+        if not (_TOTP_AVAILABLE and pyotp.TOTP(user["totp_secret"]).verify(code, valid_window=1)):
+            conn.close(); return jsonify({"error": "That code is not right. Please try again.", "requires_2fa": True}), 401
     # Auto-upgrade legacy SHA-256 hash to bcrypt
     stored = user["password"]
     if not (stored.startswith("$2b$") or stored.startswith("$2a$")):
@@ -8266,6 +8329,13 @@ def login_cookie():
 
 @app.route("/api/auth/logout-cookie", methods=["POST"])
 def logout_cookie():
+    tok = get_token()
+    if tok:
+        try:
+            conn = get_db(); c = conn.cursor()
+            c.execute("UPDATE user_sessions SET is_active=0 WHERE token_hash=%s", (token_hash(tok),))
+            conn.commit(); conn.close()
+        except Exception: pass
     resp = jsonify({"success": True})
     resp.delete_cookie(_COOKIE_NAME, path="/")
     return resp
@@ -8487,8 +8557,6 @@ def annual_timeline(cid):
     _add("AOC-4 Filing (Annual Accounts)",  date(fy_end_year, 10, 29), "filing", "📄", "MCA")
     _add("MGT-7 / MGT-7A (Annual Return)", date(fy_end_year, 11, 29), "filing", "📋", "MCA")
     _add("DPT-3 (Deposits Return)",         date(fy_end_year,  6, 30), "filing", "📋", "MCA")
-    _add("DIR-3 KYC (Director KYC)",        date(fy_end_year,  9, 30), "kyc",    "🪪", "MCA")
-    _add("BEN-2 (Beneficial Ownership)",    date(fy_end_year,  4, 30), "filing", "📋", "MCA")
 
     # ─────────────────────────────────────────────────────────────────────────
     # 4. GST — GSTR-3B Monthly (20th of next month for regular taxpayers)
@@ -8653,8 +8721,6 @@ def annual_timeline_pdf(cid):
     _ev_pdf("AOC-4 (Annual Accounts)",       date(fy_end_year,10,29),  "filing",  "MCA")
     _ev_pdf("MGT-7 / MGT-7A (Annual Return)",date(fy_end_year,11,29),  "filing",  "MCA")
     _ev_pdf("DPT-3 (Deposits Return)",       date(fy_end_year, 6,30),  "filing",  "MCA")
-    _ev_pdf("DIR-3 KYC",                     date(fy_end_year, 9,30),  "kyc",     "MCA")
-    _ev_pdf("BEN-2 (Beneficial Ownership)",  date(fy_end_year, 4,30),  "filing",  "MCA")
 
     # GST — next 6 monthly GSTR-1 and GSTR-3B
     for i in range(6):
@@ -9509,8 +9575,8 @@ def upload_word_template():
     conn.commit()
     c.execute("SELECT * FROM word_templates WHERE id=%s", (tid,))
     result = row(c.fetchone()); conn.close()
-    write_audit_log(g.user_id, g.tenant_id, "word_template_upload", tid,
-                    {"name": name, "category": category, "placeholders": placeholders})
+    write_audit_log(g.user_id, "word template upload", "document", tid,
+                    {"name": name, "category": category}, client_ip(), g.tenant_id)
     return jsonify(result), 201
 
 @app.route("/api/word-templates/<tid>", methods=["DELETE"])

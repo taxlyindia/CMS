@@ -2394,6 +2394,7 @@ select.fc { -webkit-appearance:none;background-image:url("data:image/svg+xml,%3C
       <div style="flex:1"></div>
       <button onclick="navigatePATab('tenants')" id="pa-tab-tenants" class="btn btn-sm" style="color:#fff;border-color:rgba(255,255,255,.35)">🏢 Tenants</button>
       <button onclick="navigatePATab('plans')" id="pa-tab-plans" class="btn btn-sm" style="color:#fff;border-color:rgba(255,255,255,.35)">💎 Plans</button>
+      <button onclick="openChangePassword()" class="btn btn-sm" style="color:#fff;border-color:rgba(255,255,255,.35)">🔑 Password</button>
       <button onclick="logout()" class="btn btn-sm" style="color:rgba(255,120,120,.9);border-color:rgba(255,100,100,.3)">⏻ Sign Out</button>
     </div>
     <!-- PA Stats -->
@@ -2411,14 +2412,14 @@ select.fc { -webkit-appearance:none;background-image:url("data:image/svg+xml,%3C
             <div style="font-size:15px;font-weight:700;color:var(--text)">🏢 Tenants</div>
             <button class="btn btn-primary" onclick="openNewTenantModal()">+ New Tenant</button>
           </div>
-          <div id="pa-tenants-tbl" class="table-wrap"><div class="loading"><div class="spin"></div></div></div>
+          <div id="pa-tenant-list" class="table-wrap"><div class="loading"><div class="spin"></div></div></div>
         </div>
         <div id="pa-plans-section" style="display:none">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
             <div style="font-size:15px;font-weight:700;color:var(--text)">💎 Plans</div>
             <button class="btn btn-primary" onclick="openNewPlanModal()">+ New Plan</button>
           </div>
-          <div id="pa-plans-tbl"></div>
+          <div id="pa-plans-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px"></div>
         </div>
       </div>
     </div>
@@ -4354,12 +4355,17 @@ async function doLogin() {
   if (btn) { btn.innerHTML = '<span style="display:inline-flex;align-items:center;gap:8px"><span style="width:16px;height:16px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;display:inline-block"></span>Signing in…</span>'; btn.disabled = true; }
 
   try {
-    const r = await fetch('/api/auth/login', {
+    const send = code => fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password: pass })
+      body: JSON.stringify({ email, password: pass, totp_code: code })
     });
-    const d = await r.json();
+    let r = await send();
+    let d = await r.json();
+    if (d.requires_2fa) {
+      const code = prompt(d.error);
+      if (code) { r = await send(code.trim()); d = await r.json(); }
+    }
     if (!r.ok) {
       toast(d.error || 'Invalid email or password', 'err');
       if (btn) { btn.innerHTML = 'Sign In →'; btn.disabled = false; }
@@ -4389,10 +4395,11 @@ async function doLogin() {
 }
 
 function logout() {
+  const _t = TOKEN;
   TOKEN = null; ME = null;
   localStorage.removeItem('_tok');
-  // Clear httpOnly cookie if set
-  fetch('/api/auth/logout-cookie', { method: 'POST' }).catch(() => {});
+  // End this session on the server and clear the httpOnly cookie if set
+  fetch('/api/auth/logout-cookie', { method: 'POST', headers: _t ? { Authorization: 'Bearer ' + _t } : {} }).catch(() => {});
   _showLogin();
 }
 
@@ -4745,7 +4752,7 @@ function natureBadge(n) {
 
 function coOptions(sel = '', blank = 'All Companies') {
   return `<option value="">${blank}</option>` + COMPANIES.map(c =>
-    `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.name}</option>`).join('');
+    `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 }
 
 async function refreshCache() {
@@ -4767,14 +4774,14 @@ async function refreshCache() {
   }
   // Populate MCA filings company filter
   const mcaCid = document.getElementById('mca-cid');
-  if (mcaCid) mcaCid.innerHTML = '<option value="">All Companies</option>' + COMPANIES.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  if (mcaCid) mcaCid.innerHTML = '<option value="">All Companies</option>' + COMPANIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   const mfCid = document.getElementById('mf-cid');
-  if (mfCid) mfCid.innerHTML = COMPANIES.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  if (mfCid) mfCid.innerHTML = COMPANIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
 }
 
 function credSpan(val, label = '') {
   if (!val) return '—';
-  return `<span class="cred hidden" title="Click to reveal ${label}" onclick="this.classList.toggle('hidden')">${val}</span>`;
+  return `<span class="cred hidden" title="Click to reveal ${label}" onclick="this.classList.toggle('hidden')">${esc(val)}</span>`;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -4926,7 +4933,7 @@ function renderMyTaskList(tasks, myRole) {
   }
 
   const priColors = { critical:'var(--red)', high:'var(--orange)', medium:'var(--accent)', low:'var(--green)' };
-  const today     = new Date().toISOString().split('T')[0];
+  const today     = localDay();
 
   el.innerHTML = filtered.map(t => {
     const priColor  = priColors[t.priority] || 'var(--text3)';
@@ -4965,7 +4972,7 @@ function renderMyTaskList(tasks, myRole) {
           ${t.title}
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          ${t.company_name ? `<span style="font-size:10.5px;color:var(--text3);font-weight:500">${t.company_name}</span><span style="color:var(--border2)">·</span>` : ''}
+          ${t.company_name ? `<span style="font-size:10.5px;color:var(--text3);font-weight:500">${esc(t.company_name)}</span><span style="color:var(--border2)">·</span>` : ''}
           ${dueBadge}
         </div>
         ${peopleHtml ? `<div style="margin-top:5px;display:flex;align-items:center;gap:4px;flex-wrap:wrap">${peopleHtml}</div>` : ''}
@@ -5071,7 +5078,7 @@ function renderRWPersonStrip(persons, myRole) {
                   color:var(--accent);margin:0 auto 5px">${p.name?.charAt(0)?.toUpperCase()||'?'}</div>
       <div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;
                   text-overflow:ellipsis;max-width:124px;margin:0 auto">
-        ${p.name}${isMe?' <span style="font-size:9px;color:var(--accent)">(you)</span>':''}
+        ${esc(p.name)}${isMe?' <span style="font-size:9px;color:var(--accent)">(you)</span>':''}
       </div>
       <div class="${roleCls(p.role)}" style="font-size:9px;margin:4px auto 8px;display:inline-block">
         ${roleIcon(p.role)} ${roleLabel(p.role)}
@@ -5232,7 +5239,7 @@ async function loadSubordinateSummary() {
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
         <div style="width:30px;height:30px;border-radius:50%;background:var(--glow);border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:var(--accent)">${sub.name?.charAt(0)?.toUpperCase()||'?'}</div>
         <div>
-          <div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap">${sub.name}</div>
+          <div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap">${esc(sub.name)}</div>
           <div style="font-size:9.5px;color:var(--text3)">${roleIcon} ${getRoleLabel(sub.role)}</div>
         </div>
       </div>
@@ -5299,7 +5306,7 @@ async function loadRWDrilldown() {
   const pending   = tasks.filter(t => t.status === 'pending').length;
   const inprog    = tasks.filter(t => t.status === 'in_progress').length;
   const done      = tasks.filter(t => t.status === 'completed').length;
-  const today     = new Date().toISOString().split('T')[0];
+  const today     = localDay();
   const overdue   = tasks.filter(t => t.due_date && t.due_date < today && t.status !== 'completed').length;
 
   if (footer) {
@@ -5366,15 +5373,15 @@ async function loadRWDrilldown() {
 
     return `<div style="display:flex;align-items:flex-start;gap:0;padding:14px 18px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s"
                onmouseover="this.style.background='rgba(29,80,224,.025)'"
-               onmouseout="this.style.background:transparent"
+               onmouseout="this.style.background=&quot;transparent&quot;"
                onclick="openEditTaskModal('${t.id}')">
       <!-- Priority bar -->
       <div style="width:4px;min-height:52px;border-radius:3px;background:${priColor};flex-shrink:0;margin-right:14px;align-self:stretch"></div>
       <!-- Main content -->
       <div style="flex:1;min-width:0">
-        <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:4px;line-height:1.3">${t.title}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:4px;line-height:1.3">${esc(t.title)}</div>
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text2)">
-          ${t.company_name ? `<span style="font-weight:500">${t.company_name}</span><span style="color:var(--border2)">·</span>` : ''}
+          ${t.company_name ? `<span style="font-weight:500">${esc(t.company_name)}</span><span style="color:var(--border2)">·</span>` : ''}
           ${dueLine}
         </div>
         ${peopleBadges ? `<div style="display:flex;gap:7px;flex-wrap:wrap">${peopleBadges}</div>` : ''}
@@ -5455,9 +5462,9 @@ async function loadComplianceDashboard() {
     ? list.map(a => `<div class="alert-row ${a.severity}">
         <span style="font-size:15px">${a.severity === 'critical' ? '🔴' : '🟠'}</span>
         <div style="flex:1">
-          <div class="alert-title">${a.title}</div>
+          <div class="alert-title">${esc(a.title)}</div>
           <div class="alert-msg">${a.message}</div>
-          <div class="alert-meta">${a.company_name || ''} · Due: ${fd(a.due_date)}</div>
+          <div class="alert-meta">${esc(a.company_name || '')} · Due: ${fd(a.due_date)}</div>
         </div>
         <button class="btn btn-xs btn-ghost" onclick="dismissAlert('${a.id}',this)">✕</button>
       </div>`).join('')
@@ -5466,16 +5473,16 @@ async function loadComplianceDashboard() {
   document.getElementById('da-aud').innerHTML = renderAlerts(d.auditor_alerts, 'No expiry alerts');
   document.getElementById('da-kyc').innerHTML = renderAlerts(d.din_kyc_alerts || d.director_alerts || [], 'All KYC filed');
   document.getElementById('da-mtg').innerHTML = (d.upcoming_meetings || []).length
-    ? `<table><thead><tr><th>Company</th><th>Type</th><th>Date</th></tr></thead><tbody>${(d.upcoming_meetings||[]).map(m=>`<tr><td style="font-size:11.5px">${m.company_name}</td><td><span class="badge b-blue">${m.meeting_type}</span></td><td>${fd(m.meeting_date)}</td></tr>`).join('')}</tbody></table>`
+    ? `<table><thead><tr><th>Company</th><th>Type</th><th>Date</th></tr></thead><tbody>${(d.upcoming_meetings||[]).map(m=>`<tr><td style="font-size:11.5px">${esc(m.company_name)}</td><td><span class="badge b-blue">${m.meeting_type}</span></td><td>${fd(m.meeting_date)}</td></tr>`).join('')}</tbody></table>`
     : `<div class="empty-state" style="padding:18px"><div class="empty-icon">🗓️</div><div class="empty-title">No upcoming meetings</div></div>`;
 
   document.getElementById('da-tasks').innerHTML = (d.pending_tasks || []).length
-    ? `<table><thead><tr><th>Task</th><th>Priority</th><th>Due</th></tr></thead><tbody>${(d.pending_tasks||[]).map(t=>`<tr><td style="font-size:11.5px;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.title}</td><td>${badge(t.priority)}</td><td style="font-size:11px">${fd(t.due_date)}</td></tr>`).join('')}</tbody></table>`
+    ? `<table><thead><tr><th>Task</th><th>Priority</th><th>Due</th></tr></thead><tbody>${(d.pending_tasks||[]).map(t=>`<tr><td style="font-size:11.5px;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title)}</td><td>${badge(t.priority)}</td><td style="font-size:11px">${fd(t.due_date)}</td></tr>`).join('')}</tbody></table>`
     : `<div class="empty-state" style="padding:18px"><div class="empty-icon">🎉</div><div class="empty-title">No pending tasks</div></div>`;
 
   const _daCos = document.getElementById('da-cos');
   if (_daCos) _daCos.innerHTML = COMPANIES.length
-    ? `<table><thead><tr><th>Company</th><th>Type</th><th>Status</th></tr></thead><tbody>${COMPANIES.map(co=>`<tr><td style="font-weight:600;cursor:pointer;color:var(--accent)" onclick="showCompanyMaster('${co.id}')">${co.name}</td><td style="font-size:11px">${co.company_type||''}</td><td>${badge(co.status)}</td></tr>`).join('')}</tbody></table>`
+    ? `<table><thead><tr><th>Company</th><th>Type</th><th>Status</th></tr></thead><tbody>${COMPANIES.map(co=>`<tr><td style="font-weight:600;cursor:pointer;color:var(--accent)" onclick="showCompanyMaster('${co.id}')">${esc(co.name)}</td><td style="font-size:11px">${co.company_type||''}</td><td>${badge(co.status)}</td></tr>`).join('')}</tbody></table>`
     : `<div class="empty-state" style="padding:18px"><div class="empty-icon">🏢</div><div class="empty-title">No companies</div></div>`;
 
   const cols = document.getElementById('dash-alert-cols');
@@ -5517,13 +5524,13 @@ async function loadCompanies() {
       <tbody>${cs.map(co => `
         <tr>
           <td>
-            <div style="font-weight:600;color:var(--accent);cursor:pointer" onclick="showCompanyMaster('${co.id}')" title="Click to view Company Master Data">${co.name} <span style="font-size:10px;opacity:.6">↗</span></div>
+            <div style="font-weight:600;color:var(--accent);cursor:pointer" onclick="showCompanyMaster('${co.id}')" title="Click to view Company Master Data">${esc(co.name)} <span style="font-size:10px;opacity:.6">↗</span></div>
             <div style="font-size:10.5px;color:var(--text3);margin-top:1px">${co.roc || ''}</div>
           </td>
-          <td><code>${co.cin || '—'}</code></td>
+          <td><code>${esc(co.cin || '—')}</code></td>
           <td>${badge(co.company_type || '')}</td>
-          <td><code>${co.pan || '—'}</code></td>
-          <td><div style="font-size:11.5px">${co.email || '—'}</div><div style="font-size:10.5px;color:var(--text3)">${co.phone || ''}</div></td>
+          <td><code>${esc(co.pan || '—')}</code></td>
+          <td><div style="font-size:11.5px">${esc(co.email || '—')}</div><div style="font-size:10.5px;color:var(--text3)">${esc(co.phone || '')}</div></td>
           <td>${fd(co.incorporation_date)}</td>
           <td><div style="font-size:12px">${fc(co.authorized_capital)}</div><div style="font-size:10.5px;color:var(--text3)">PUC: ${fc(co.paid_up_capital)}</div></td>
           <td>${badge(co.status)}</td>
@@ -5562,17 +5569,17 @@ async function showCompanyMaster(id) {
     <div class="cm-section">
       <div class="cm-sec-title">🏢 Company Particulars</div>
       <div class="cm-grid">
-        <div class="cm-item"><div class="l">CIN</div><div class="dv"><code>${co.cin || '—'}</code></div></div>
+        <div class="cm-item"><div class="l">CIN</div><div class="dv"><code>${esc(co.cin || '—')}</code></div></div>
         <div class="cm-item"><div class="l">Company Type</div><div class="dv">${co.company_type || '—'}</div></div>
-        <div class="cm-item"><div class="l">PAN</div><div class="dv"><code>${co.pan || '—'}</code></div></div>
+        <div class="cm-item"><div class="l">PAN</div><div class="dv"><code>${esc(co.pan || '—')}</code></div></div>
         <div class="cm-item"><div class="l">TAN</div><div class="dv"><code>${co.tan || '—'}</code></div></div>
         <div class="cm-item"><div class="l">Incorporation Date</div><div class="dv">${fd(co.incorporation_date)}</div></div>
         <div class="cm-item"><div class="l">Financial Year End</div><div class="dv">${co.financial_year_end || '31 March'}</div></div>
         <div class="cm-item"><div class="l">Authorised Capital</div><div class="dv" style="font-weight:700">${fc(co.authorized_capital)}</div></div>
         <div class="cm-item"><div class="l">Paid-up Capital</div><div class="dv" style="font-weight:700">${fc(co.paid_up_capital)}</div></div>
         <div class="cm-item full"><div class="l">Registered Office</div><div class="dv">${co.registered_office || '—'}</div></div>
-        <div class="cm-item"><div class="l">Email</div><div class="dv">${co.email || '—'}</div></div>
-        <div class="cm-item"><div class="l">Phone</div><div class="dv">${co.phone || '—'}</div></div>
+        <div class="cm-item"><div class="l">Email</div><div class="dv">${esc(co.email || '—')}</div></div>
+        <div class="cm-item"><div class="l">Phone</div><div class="dv">${esc(co.phone || '—')}</div></div>
         <div class="cm-item full"><div class="l">Business Activity</div><div class="dv">${co.business_activity || '—'}</div></div>
       </div>
     </div>
@@ -5584,9 +5591,9 @@ async function showCompanyMaster(id) {
         <div class="dir-row">
           <div class="dir-avatar">${d.name[0]}</div>
           <div style="flex:1;min-width:0">
-            <div style="font-weight:600;font-size:13px">${d.name} <span style="font-size:10.5px;color:var(--text3);font-weight:400">— ${d.designation}</span></div>
+            <div style="font-weight:600;font-size:13px">${esc(d.name)} <span style="font-size:10.5px;color:var(--text3);font-weight:400">— ${d.designation}</span></div>
             <div style="font-size:11.5px;color:var(--text2);margin-top:2px">
-              DIN: <code>${d.din || '—'}</code> &nbsp;|&nbsp; PAN: <code>${d.pan || '—'}</code>
+              DIN: <code>${esc(d.din || '—')}</code> &nbsp;|&nbsp; PAN: <code>${esc(d.pan || '—')}</code>
             </div>
             <div style="font-size:11.5px;color:var(--text2);margin-top:2px">
               📧 ${d.email || '—'} &nbsp;|&nbsp; 📱 ${d.mobile || '—'}
@@ -5623,8 +5630,8 @@ async function showCompanyMaster(id) {
         const pct = totalShares ? ((s.shares_held / totalShares) * 100).toFixed(2) : '0.00';
         return `<div class="sh-row">
           <div>
-            <div style="font-weight:600;font-size:13px">${s.name} <span style="font-size:10px;color:var(--text3)">Folio: ${s.folio_no || '—'}</span></div>
-            <div style="font-size:11.5px;color:var(--text2);margin-top:2px">📧 ${s.email || '—'} &nbsp;|&nbsp; 📱 ${s.mobile || '—'} &nbsp;|&nbsp; PAN: <code>${s.pan || '—'}</code></div>
+            <div style="font-weight:600;font-size:13px">${esc(s.name)} <span style="font-size:10px;color:var(--text3)">Folio: ${s.folio_no || '—'}</span></div>
+            <div style="font-size:11.5px;color:var(--text2);margin-top:2px">📧 ${esc(s.email || '—')} &nbsp;|&nbsp; 📱 ${esc(s.mobile || '—')} &nbsp;|&nbsp; PAN: <code>${esc(s.pan || '—')}</code></div>
           </div>
           <div style="text-align:right;flex-shrink:0">
             <div style="font-weight:700;font-size:14px">${(s.shares_held || 0).toLocaleString('en-IN')}</div>
@@ -5637,7 +5644,7 @@ async function showCompanyMaster(id) {
 
     ${alts.length ? `<div class="cm-section" style="border:1px solid var(--rbg)">
       <div class="cm-sec-title" style="color:var(--red)">🔔 Active Alerts (${alts.length})</div>
-      ${alts.map(a => `<div class="alert-row ${a.severity}"><div><div class="alert-title">${a.title}</div><div class="alert-msg">${a.message}</div></div></div>`).join('')}
+      ${alts.map(a => `<div class="alert-row ${a.severity}"><div><div class="alert-title">${esc(a.title)}</div><div class="alert-msg">${a.message}</div></div></div>`).join('')}
     </div>` : ''}
 
     <!-- Annual Timeline Section — loaded async after modal opens -->
@@ -5690,14 +5697,14 @@ function openCoModal(id = null) {
   openModal(id ? '✏️ Edit Company' : '🏢 New Company', `
     <div class="fg2">
       <div class="fg" style="grid-column:1/-1"><label class="fl">Company Name <span class="req">*</span></label>
-        <input class="fc" id="co-name" value="${co.name || ''}" placeholder="ABC Solutions Pvt Ltd"></div>
-      <div class="fg"><label class="fl">CIN</label><input class="fc" id="co-cin" maxlength="21" value="${co.cin || ''}" placeholder="U72200MH2020PTC123456"></div>
+        <input class="fc" id="co-name" value="${esc(co.name || '')}" placeholder="ABC Solutions Pvt Ltd"></div>
+      <div class="fg"><label class="fl">CIN</label><input class="fc" id="co-cin" maxlength="21" value="${esc(co.cin || '')}" placeholder="U72200MH2020PTC123456"></div>
       <div class="fg"><label class="fl">Company Type</label>
         <select class="fc" id="co-type">${['Private Limited','Public Limited','One Person Company','LLP','Section 8 Company'].map(t => `<option ${(co.company_type || 'Private Limited') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      <div class="fg"><label class="fl">PAN</label><input class="fc" id="co-pan" value="${co.pan || ''}" placeholder="AABCI1234P" style="text-transform:uppercase"></div>
+      <div class="fg"><label class="fl">PAN</label><input class="fc" id="co-pan" value="${esc(co.pan || '')}" placeholder="AABCI1234P" style="text-transform:uppercase"></div>
       <div class="fg"><label class="fl">TAN</label><input class="fc" id="co-tan" value="${co.tan || ''}" placeholder="MUMA12345A" style="text-transform:uppercase"></div>
-      <div class="fg"><label class="fl">Email</label><input class="fc" id="co-email" type="email" value="${co.email || ''}"></div>
-      <div class="fg"><label class="fl">Phone</label><input class="fc" id="co-phone" value="${co.phone || ''}"></div>
+      <div class="fg"><label class="fl">Email</label><input class="fc" id="co-email" type="email" value="${esc(co.email || '')}"></div>
+      <div class="fg"><label class="fl">Phone</label><input class="fc" id="co-phone" value="${esc(co.phone || '')}"></div>
       <div class="fg"><label class="fl">Incorporation Date</label><input class="fc" id="co-inc" type="date" value="${co.incorporation_date || ''}"></div>
       <div class="fg"><label class="fl">ROC</label><input class="fc" id="co-roc" value="${co.roc || ''}" placeholder="RoC-Mumbai"></div>
       <div class="fg"><label class="fl">Authorised Capital (₹)</label><input class="fc" id="co-auth" type="number" value="${co.authorized_capital || ''}"></div>
@@ -5806,13 +5813,13 @@ async function loadDirectors() {
       </tr></thead>
       <tbody>${dirs.map(d => `
         <tr>
-          <td><div style="font-weight:600">${d.name}</div></td>
-          <td><code>${d.din || '—'}</code></td>
-          <td><code>${d.pan || '—'}</code></td>
-          ${!cid ? `<td style="font-size:11.5px;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d.company_name || '—'}</td>` : ''}
+          <td><div style="font-weight:600">${esc(d.name)}</div></td>
+          <td><code>${esc(d.din || '—')}</code></td>
+          <td><code>${esc(d.pan || '—')}</code></td>
+          ${!cid ? `<td style="font-size:11.5px;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(d.company_name || '—')}</td>` : ''}
           <td><span style="font-size:11.5px">${d.designation || '—'}</span></td>
-          <td style="font-size:12.5px;white-space:nowrap">${d.mobile || '—'}</td>
-          <td style="font-size:12px">${d.email || '—'}</td>
+          <td style="font-size:12.5px;white-space:nowrap">${esc(d.mobile || '—')}</td>
+          <td style="font-size:12px">${esc(d.email || '—')}</td>
           <td style="font-size:12px">${fd(d.date_of_appointment)}</td>
           <td style="font-size:12px">${d.date_of_resignation ? '<span style="color:#dc2626;font-weight:600">' + fd(d.date_of_resignation) + '</span>' : '<span style="color:var(--text3)">—</span>'}</td>
           <td>${d.is_active===0||d.is_active===false ? '<span class="badge b-gray">Resigned</span>' : '<span class="badge b-green">Active</span>'}</td>
@@ -5921,12 +5928,12 @@ async function loadDirKYC() {
         return `
         <tr style="${isResigned ? 'background:rgba(220,38,38,0.04);' : ''}">
           <td>
-            <div style="font-weight:600">${d.name}</div>
+            <div style="font-weight:600">${esc(d.name)}</div>
             ${coLabel}
           </td>
-          <td><code>${d.din || '—'}</code></td>
-          <td style="font-size:12.5px;white-space:nowrap">${d.mobile || '—'}</td>
-          <td style="font-size:12px">${d.email || '—'}</td>
+          <td><code>${esc(d.din || '—')}</code></td>
+          <td style="font-size:12.5px;white-space:nowrap">${esc(d.mobile || '—')}</td>
+          <td style="font-size:12px">${esc(d.email || '—')}</td>
           <td>
             <div style="font-size:12px">${fd(d.next_due_date)}</div>
             ${urgency}
@@ -6001,7 +6008,7 @@ async function downloadKYCExcel() {
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
   a.href     = url;
-  a.download = 'DIR-KYC_' + new Date().toISOString().split('T')[0] + '.csv';
+  a.download = 'DIR-KYC_' + localDay() + '.csv';
   document.body.appendChild(a); a.click();
   document.body.removeChild(a); URL.revokeObjectURL(url);
   toast('Downloaded ' + filtered.length + ' records ✓', 'ok');
@@ -6019,22 +6026,22 @@ async function openDirModal(id = null, cid = null) {
     <div class="fg"><label class="fl">Company <span class="req">*</span></label>
       <select class="fc" id="dir-co">${coOptions(cid || '', 'Select Company')}</select></div>
     <div class="fg2">
-      <div class="fg"><label class="fl">Full Name <span class="req">*</span></label><input class="fc" id="dir-name" placeholder="Arjun Mehta" value="${ed.name||''}"></div>
+      <div class="fg"><label class="fl">Full Name <span class="req">*</span></label><input class="fc" id="dir-name" placeholder="Arjun Mehta" value="${esc(ed.name||'')}"></div>
       <div class="fg"><label class="fl">Designation</label>
         <select class="fc" id="dir-desig">${['Director','Managing Director','Executive Director','Non-Executive Director','Independent Director','Nominee Director','Chairman & MD','Whole-time Director'].map(d => `<option ${(ed.designation||'Director')===d?'selected':''}>${d}</option>`).join('')}</select></div>
-      <div class="fg"><label class="fl">DIN</label><input class="fc" id="dir-din" placeholder="00123456" value="${ed.din||''}"></div>
-      <div class="fg"><label class="fl">PAN</label><input class="fc" id="dir-pan" placeholder="ABCPM1234D" style="text-transform:uppercase" value="${ed.pan||''}"></div>
-      <div class="fg"><label class="fl">Mobile <span class="req">*</span></label><input class="fc" id="dir-mob" placeholder="9876543210" type="tel" value="${ed.mobile||''}"></div>
-      <div class="fg"><label class="fl">Email</label><input class="fc" id="dir-email" type="email" placeholder="director@company.in" value="${ed.email||''}"></div>
+      <div class="fg"><label class="fl">DIN</label><input class="fc" id="dir-din" placeholder="00123456" value="${esc(ed.din||'')}"></div>
+      <div class="fg"><label class="fl">PAN</label><input class="fc" id="dir-pan" placeholder="ABCPM1234D" style="text-transform:uppercase" value="${esc(ed.pan||'')}"></div>
+      <div class="fg"><label class="fl">Mobile <span class="req">*</span></label><input class="fc" id="dir-mob" placeholder="9876543210" type="tel" value="${esc(ed.mobile||'')}"></div>
+      <div class="fg"><label class="fl">Email</label><input class="fc" id="dir-email" type="email" placeholder="director@company.in" value="${esc(ed.email||'')}"></div>
       <div class="fg"><label class="fl">Aadhaar (last 4 digits)</label><input class="fc" id="dir-aad" placeholder="XXXX XXXX 1234" value="${ed.aadhaar||''}"></div>
       <div class="fg"><label class="fl">Date of Appointment</label><input class="fc" id="dir-appt" type="date" value="${ed.date_of_appointment||''}"></div>
       <!-- KYC date managed in DIR-KYC module -->
     </div>
-    <div class="fg"><label class="fl">Address</label><input class="fc" id="dir-addr" placeholder="123 MG Road, Mumbai – 400 001" value="${ed.address||''}"></div>
+    <div class="fg"><label class="fl">Address</label><input class="fc" id="dir-addr" placeholder="123 MG Road, Mumbai – 400 001" value="${esc(ed.address||'')}"></div>
     <div class="fsec">🔐 MCA Portal Credentials</div>
     <div class="fg2">
-      <div class="fg"><label class="fl">MCA User ID</label><input class="fc" id="dir-mca-uid" placeholder="username_mca" autocomplete="off" value="${ed.mca_user_id||''}"></div>
-      <div class="fg"><label class="fl">MCA Password</label><input class="fc" id="dir-mca-pwd" type="password" placeholder="••••••••" autocomplete="new-password" value="${ed.mca_password||''}"></div>
+      <div class="fg"><label class="fl">MCA User ID</label><input class="fc" id="dir-mca-uid" placeholder="username_mca" autocomplete="off" value="${esc(ed.mca_user_id||'')}"></div>
+      <div class="fg"><label class="fl">MCA Password</label><input class="fc" id="dir-mca-pwd" type="password" placeholder="••••••••" autocomplete="new-password" value="${esc(ed.mca_password||'')}"></div>
     </div>
     <div class="fg"><label class="fl">MCA Notes</label>
       <textarea class="fc" id="dir-mca-notes" placeholder="e.g. OTP linked to mobile 98XXXXXX10, password changed April 2024">${ed.mca_notes||''}</textarea></div>
@@ -6113,17 +6120,17 @@ async function doResignDirector(dirId) {
 
 
 function openKYCModal(did, name, lastFiled, currentDue) {
-  // Default due date: Sept 30 of next financial year
+  // Rule 12A (from 31 Mar 2026): once every three financial years, by 30 June
   const today     = new Date();
-  const fyYear    = today.getMonth() >= 3 ? today.getFullYear() + 1 : today.getFullYear();
-  const defaultDue = `${fyYear}-09-30`;
+  const nextDue = v => { if (!v) return ''; const [y,m] = v.split('-').map(Number); return `${(m >= 4 ? y + 1 : y) + 2}-06-30`; };
+  const defaultDue = nextDue(lastFiled);
   const duePrefill = currentDue || defaultDue;
   const filedPrefill = lastFiled || '';
 
   openModal(`📋 DIR-3 KYC — ${name}`, `
     <div style="background:var(--gbg);border:1px solid var(--green);border-radius:8px;padding:11px 13px;font-size:12px;color:var(--green);margin-bottom:16px;line-height:1.6">
-      📌 <strong>DIR-3 KYC</strong> must be filed every year under Rule 12A of Companies (Appointment and Qualification of Directors) Rules.<br>
-      Deadline: <strong>30 September</strong> each year. Missed filing deactivates the DIN.
+      📌 <strong>DIR-3 KYC</strong> is due once every three financial years under Rule 12A (changed from 31 March 2026).<br>
+      Deadline: <strong>30 June</strong>. Changes to mobile, email or address must be updated within 30 days.
     </div>
     <div class="fg2">
       <div class="fg">
@@ -6134,7 +6141,7 @@ function openKYCModal(did, name, lastFiled, currentDue) {
       <div class="fg">
         <label class="fl">KYC Due Date <span class="req">*</span></label>
         <input class="fc" id="kyc-due-date" type="date" value="${duePrefill}">
-        <div style="font-size:10.5px;color:var(--text3);margin-top:4px">Next deadline — change only if different from standard 30 Sep</div>
+        <div style="font-size:10.5px;color:var(--text3);margin-top:4px">Next deadline — filled in from the last filing date. Change it if MCA shows another date</div>
       </div>
     </div>
     <div id="kyc-status-preview" style="margin-top:12px"></div>
@@ -6166,6 +6173,7 @@ function openKYCModal(did, name, lastFiled, currentDue) {
               </div>`;
     document.getElementById('kyc-status-preview').innerHTML = html;
   }
+  document.getElementById('kyc-last-filed').addEventListener('input', e => { const n = nextDue(e.target.value); if (n) { dueEl.value = n; updatePreview(); } });
   dueEl.addEventListener('input', updatePreview);
   updatePreview();
 }
@@ -6243,14 +6251,14 @@ async function loadAuditors() {
         return `
         <tr>
           <td>
-            <div style="font-weight:600">${a.name}</div>
-            <div style="font-size:11px;color:var(--text3)">${a.firm_name || ''}</div>
+            <div style="font-weight:600">${esc(a.name)}</div>
+            <div style="font-size:11px;color:var(--text3)">${esc(a.firm_name || '')}</div>
           </td>
           <td><code>${a.membership_no || '—'}</code></td>
           <td><code>${a.frn || '—'}</code></td>
           <td>${natureBadge(a.nature_of_appointment || '—')}</td>
           <td><span class="badge b-gray">${a.appointment_type || '—'}</span></td>
-          ${!cid ? `<td style="font-size:11.5px">${a.company_name || '—'}</td>` : ''}
+          ${!cid ? `<td style="font-size:11.5px">${esc(a.company_name || '—')}</td>` : ''}
           <td style="font-size:12px">${fd(a.start_date)}</td>
           <td style="font-size:12px">${fd(a.end_date)}</td>
           <td>${daysHtml}</td>
@@ -6269,7 +6277,7 @@ async function loadAuditors() {
 }
 
 async function openAudModal(id = null, cid = null) {
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDay();
   const nxtYr = new Date(Date.now() + 365 * 86400000).toISOString().split('T')[0];
   // Pre-fill when editing
   let ea = {};
@@ -6281,12 +6289,12 @@ async function openAudModal(id = null, cid = null) {
     <div class="fg"><label class="fl">Company <span class="req">*</span></label>
       <select class="fc" id="aud-co">${coOptions(cid || '', 'Select Company')}</select></div>
     <div class="fg2">
-      <div class="fg"><label class="fl">Auditor Name <span class="req">*</span></label><input class="fc" id="aud-name" placeholder="CA Ramesh Gupta" value="${ea.name||''}" ></div>
-      <div class="fg"><label class="fl">Firm Name</label><input class="fc" id="aud-firm" placeholder="Gupta & Associates" value="${ea.firm_name||''}" ></div>
+      <div class="fg"><label class="fl">Auditor Name <span class="req">*</span></label><input class="fc" id="aud-name" placeholder="CA Ramesh Gupta" value="${esc(ea.name||'')}" ></div>
+      <div class="fg"><label class="fl">Firm Name</label><input class="fc" id="aud-firm" placeholder="Gupta & Associates" value="${esc(ea.firm_name||'')}" ></div>
       <div class="fg"><label class="fl">Membership No.</label><input class="fc" id="aud-memb" placeholder="123456" value="${ea.membership_no||''}" ></div>
       <div class="fg"><label class="fl">FRN (Firm Reg. No.)</label><input class="fc" id="aud-frn" placeholder="012345W" value="${ea.frn||''}" ></div>
-      <div class="fg"><label class="fl">PAN</label><input class="fc" id="aud-pan" placeholder="ABCPG3456G" style="text-transform:uppercase" value="${ea.pan||''}" ></div>
-      <div class="fg"><label class="fl">Email</label><input class="fc" id="aud-email" type="email" value="${ea.email||''}" ></div>
+      <div class="fg"><label class="fl">PAN</label><input class="fc" id="aud-pan" placeholder="ABCPG3456G" style="text-transform:uppercase" value="${esc(ea.pan||'')}" ></div>
+      <div class="fg"><label class="fl">Email</label><input class="fc" id="aud-email" type="email" value="${esc(ea.email||'')}" ></div>
     </div>
     <div class="fsec">Appointment Details</div>
     <div class="fg2">
@@ -6311,7 +6319,7 @@ async function openAudModal(id = null, cid = null) {
       <div class="fg"><label class="fl">Period End</label><input class="fc" id="aud-end" type="date" value="${ea.end_date||nxtYr}"></div>
       <div class="fg"><label class="fl">SRN of ADT-1</label><input class="fc" id="aud-srn" placeholder="ADT1202312345" value="${ea.srn_adt1||''}" ></div>
     </div>
-    <div class="fg"><label class="fl">Address</label><input class="fc" id="aud-addr" value="${ea.address||''}" ></div>
+    <div class="fg"><label class="fl">Address</label><input class="fc" id="aud-addr" value="${esc(ea.address||'')}" ></div>
     <div class="fg"><label class="fl">Notes</label><textarea class="fc" id="aud-notes"></textarea></div>
   `, `<button class="btn btn-outline" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" onclick="saveAud(${id ? `'${id}'` : 'null'})">${id ? 'Update' : 'Appoint Auditor'}</button>`, 'lg');
@@ -6429,8 +6437,8 @@ async function loadShareholders() {
               : ''}
           </td>
           <td><code>${s.folio_no || '—'}</code></td>
-          <td><code>${s.pan || '—'}</code></td>
-          <td style="white-space:nowrap">${s.mobile || '—'}</td>
+          <td><code>${esc(s.pan || '—')}</code></td>
+          <td style="white-space:nowrap">${esc(s.mobile || '—')}</td>
           <td><span class="badge b-blue">${s.share_class}</span></td>
           <td style="font-weight:700;font-family:var(--font-mono)">
             ${(s.shares_held || 0).toLocaleString('en-IN')}
@@ -6578,7 +6586,7 @@ async function loadMeetings() {
     <div class="table-wrap"><table>
       <thead><tr><th>Company</th><th>Type</th><th>No.</th><th>Date</th><th>Time</th><th>Venue</th><th>Status</th><th>Minutes</th><th>Actions</th></tr></thead>
       <tbody>${mtgs.map(m => `<tr>
-        <td style="font-size:11.5px">${m.company_name}</td>
+        <td style="font-size:11.5px">${esc(m.company_name)}</td>
         <td><span class="badge b-blue">${m.meeting_type}</span></td>
         <td style="font-size:12px">${m.meeting_no || '—'}</td>
         <td style="font-weight:600">${fd(m.meeting_date)}</td>
@@ -6714,9 +6722,9 @@ function openMtgModalFromAlert(alertId, companyId, companyName) {
     const staff    = active.filter(u => u.role === 'staff');
 
     const manOpts  = `<option value="">— Not assigned —</option>` +
-      managers.map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('');
+      managers.map(u => `<option value="${u.id}">${esc(u.name)} (${u.role})</option>`).join('');
     const staffOpts = `<option value="">— Not assigned —</option>` +
-      staff.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+      staff.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
 
     openModal('📅 Schedule Meeting', `
       <div style="background:#f0f4ff;border:1px solid #c7d2fe;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:#3730a3">
@@ -6732,7 +6740,7 @@ function openMtgModalFromAlert(alertId, companyId, companyName) {
         <div class="fg"><label class="fl">Meeting Number</label>
           <input class="fc" id="mtg-no" placeholder="BM-2026-01"></div>
         <div class="fg"><label class="fl">Date <span class="req">*</span></label>
-          <input class="fc" id="mtg-date" type="date" value="${new Date().toISOString().split('T')[0]}"></div>
+          <input class="fc" id="mtg-date" type="date" value="${localDay()}"></div>
         <div class="fg"><label class="fl">Time</label>
           <input class="fc" id="mtg-time" type="time" value="11:00"></div>
       </div>
@@ -6826,7 +6834,7 @@ function openAssignWorkModal(alertId, companyId, alertTitle, companyName) {
 
     const mkOpts = (arr, placeholder) =>
       `<option value="">${placeholder}</option>` +
-      arr.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+      arr.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
 
     openModal('👤 Assign Work', `
       <div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:#92400e">
@@ -7041,13 +7049,14 @@ async function openTskModal(id = null) {
   const allUsers = await api('/api/users') || [];
   const activeUsers = allUsers.filter(u => u.is_active);
   const userOpts = `<option value="">— Unassigned —</option>` +
-    activeUsers.map(u => `<option value="${u.id}">${u.name} (${getRoleLabel(u.role)})</option>`).join('');
+    activeUsers.map(u => `<option value="${u.id}">${esc(u.name)} (${getRoleLabel(u.role)})</option>`).join('');
 
   // Load existing task data if editing
   let t = {};
   if (id) {
-    const tasks = await api('/api/tasks') || [];
+    const tasks = await api('/api/tasks?hierarchy_view=all') || [];
     t = tasks.find(tk => tk.id === id) || {};
+    if (!t.id) { toast('Could not load this task', 'err'); return; }
   }
 
   const memberIds = t.team_members ? JSON.parse(t.team_members || '[]') : [];
@@ -7075,7 +7084,7 @@ async function openTskModal(id = null) {
       </div>
       <div class="fg"><label class="fl">Status</label>
         <select class="fc" id="tsk-st">
-          ${['pending','in_progress','completed','cancelled'].map(s=>`<option value="${s}" ${t.status===s?'selected':''}>${s.replace(/_/g,' ')}</option>`).join('')}
+          ${['pending','in_progress','review','completed','cancelled'].map(s=>`<option value="${s}" ${t.status===s?'selected':''}>${s.replace(/_/g,' ')}</option>`).join('')}
         </select>
       </div>
     </div>
@@ -7185,8 +7194,8 @@ async function setupDocPage() {
   if (dc) dc.innerHTML = coOptions('', 'Select company…');
   const dt = await api('/api/doc-templates'); if (!dt) return;
   const sel = document.getElementById('doc-type');
-  if (sel) sel.innerHTML = dt.map(t => `<option value="${t.key}">${t.title}</option>`).join('');
-  document.getElementById('doc-mtg-dt').value = new Date().toISOString().split('T')[0];
+  if (sel) sel.innerHTML = dt.map(t => `<option value="${t.key}">${esc(t.title)}</option>`).join('');
+  document.getElementById('doc-mtg-dt').value = localDay();
 }
 
 // Role badge HTML lookup
@@ -7221,8 +7230,8 @@ async function loadUsers() {
     const canManagePerm = isSA && u.role !== 'superadmin';
     return `<tr>
       <td>
-        <div style="font-weight:600;font-size:13px">${u.name} ${isSelf ? '<span style="font-size:10px;color:var(--accent)">(you)</span>' : ''}</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:1px">${u.email}</div>
+        <div style="font-weight:600;font-size:13px">${esc(u.name)} ${isSelf ? '<span style="font-size:10px;color:var(--accent)">(you)</span>' : ''}</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:1px">${esc(u.email)}</div>
       </td>
       <td>${ROLE_BADGES[u.role] || u.role}</td>
       <td>${u.is_active
@@ -7236,7 +7245,7 @@ async function loadUsers() {
       <td style="font-size:12px;color:var(--text3)">${u.last_login ? fd(u.last_login) : 'Never'}</td>
       <td>
         <div class="td-actions">
-          ${isSA ? `<button class="btn btn-xs btn-outline" onclick="openEditUserModal('${u.id}','${esc(u.name)}','${u.email}','${u.role}')">✏️ Edit</button>` : ''}
+          ${isSA ? `<button class="btn btn-xs btn-outline" onclick="openEditUserModal('${u.id}','${esc(u.name)}','${esc(u.email)}','${u.role}')">✏️ Edit</button>` : ''}
           ${isSA ? `<button class="btn btn-xs" style="${u.is_active ? 'background:var(--obg);color:var(--orange)' : 'background:var(--gbg);color:var(--green)'}" onclick="toggleUser('${u.id}',${u.is_active})">${u.is_active ? '🔒 Disable' : '✅ Enable'}</button>` : ''}
           ${isSA ? `<button class="btn btn-xs btn-ghost" onclick="openResetPwModal('${u.id}','${esc(u.name)}')">🔑 Reset PW</button>` : ''}
           ${canManagePerm ? `<button class="btn btn-xs btn-info" style="font-weight:700" onclick="openPermModal('${u.id}','${esc(u.name)}','${u.role}')">🔐 Permissions</button>` : ''}
@@ -7717,14 +7726,14 @@ async function openDeleteUserModal(uid, name, pendingTasks) {
   const others   = allUsers.filter(u => u.id !== uid && u.is_active);
 
   const userOpts = `<option value="">— Select replacement user —</option>` +
-    others.map(u => `<option value="${u.id}">${u.name} (${getRoleLabel(u.role)})</option>`).join('');
+    others.map(u => `<option value="${u.id}">${esc(u.name)} (${getRoleLabel(u.role)})</option>`).join('');
 
   const taskRows = pendingTasks.slice(0, 8).map(t => {
     const roleIcon = t.user_role_in_task === 'leader' ? '👑' : t.user_role_in_task === 'manager' ? '🔧' : '📋';
     const priCls   = t.priority==='critical'?'b-red':t.priority==='high'?'b-orange':'b-blue';
     return `<tr style="border-bottom:1px solid var(--border)">
-      <td style="padding:7px 10px;font-size:12px;font-weight:600;color:var(--text);max-width:200px">${t.title}</td>
-      <td style="padding:7px 10px;font-size:11px;color:var(--text3)">${t.company_name||'—'}</td>
+      <td style="padding:7px 10px;font-size:12px;font-weight:600;color:var(--text);max-width:200px">${esc(t.title)}</td>
+      <td style="padding:7px 10px;font-size:11px;color:var(--text3)">${esc(t.company_name||'—')}</td>
       <td style="padding:7px 10px;text-align:center"><span style="font-size:12px">${roleIcon}</span></td>
       <td style="padding:7px 10px"><span class="badge ${priCls}" style="font-size:9.5px">${t.priority}</span></td>
     </tr>`;
@@ -7885,8 +7894,8 @@ function renderTenantList() {
                     suspended:'tenant-status-suspended',cancelled:'tenant-status-cancelled'}[t.status]||'b-gray';
         return `<tr>
           <td>
-            <div style="font-weight:600;font-size:13px;color:var(--text)">${t.name}</div>
-            <div style="font-size:11px;color:var(--text3)">${t.email} · ${t.slug}</div>
+            <div style="font-weight:600;font-size:13px;color:var(--text)">${esc(t.name)}</div>
+            <div style="font-size:11px;color:var(--text3)">${esc(t.email)} · ${t.slug}</div>
           </td>
           <td>
             <span class="badge b-blue" style="font-size:11px">${t.plan_name||'No plan'}</span>
@@ -7925,10 +7934,10 @@ function renderPlanCards() {
   el.innerHTML = PA_PLANS.map(p => `
     <div class="plan-card ${p.name==='Professional'?'featured':''}">
       ${p.name==='Professional' ? '<div style="position:absolute;top:14px;right:14px"><span class="pa-badge">Popular</span></div>' : ''}
-      <div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">${p.name}</div>
+      <div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">${esc(p.name)}</div>
       <div class="plan-price">₹${p.price_monthly?.toLocaleString('en-IN')}<span style="font-size:14px;font-weight:400;color:var(--text3)">/mo</span></div>
       <div style="font-size:11.5px;color:var(--text3);margin-bottom:14px">₹${p.price_annual?.toLocaleString('en-IN')}/yr · Save ${p.price_annual&&p.price_monthly?Math.round(100-(p.price_annual/(p.price_monthly*12))*100)+'%':'—'}</div>
-      <div style="font-size:12.5px;color:var(--text2);margin-bottom:14px">${p.description}</div>
+      <div style="font-size:12.5px;color:var(--text2);margin-bottom:14px">${esc(p.description)}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
         <div style="background:var(--bg3);border-radius:7px;padding:10px;text-align:center">
           <div style="font-size:20px;font-weight:800;color:var(--accent)">${p.max_users}</div>
@@ -7981,8 +7990,8 @@ async function openTenantUsersModal(tid, name) {
   const users = await api(`/api/platform/tenants/${tid}/users`);
   if (!users) return;
   const rows = users.map(u => `<tr>
-    <td style="padding:8px 12px;font-weight:600">${u.name}</td>
-    <td style="padding:8px 12px;font-size:12px;color:var(--text3)">${u.email}</td>
+    <td style="padding:8px 12px;font-weight:600">${esc(u.name)}</td>
+    <td style="padding:8px 12px;font-size:12px;color:var(--text3)">${esc(u.email)}</td>
     <td style="padding:8px 12px">${ROLE_BADGES?.[u.role]||u.role}</td>
     <td style="padding:8px 12px"><span class="badge ${u.is_active?'b-green':'b-gray'}">${u.is_active?'Active':'Disabled'}</span></td>
     <td style="padding:8px 12px;font-size:11px;color:var(--text3)">${u.last_login?fd(u.last_login):'Never'}</td>
@@ -7998,7 +8007,7 @@ async function openTenantUsersModal(tid, name) {
 // ── New Tenant Modal ──────────────────────────────────────────────────────────
 function openNewTenantModal() {
   const planOpts = PA_PLANS.filter(p=>p.is_active).map(p =>
-    `<option value="${p.id}">${p.name} — ₹${p.price_monthly?.toLocaleString('en-IN')}/mo · ${p.max_users} users · ${p.max_companies} companies</option>`
+    `<option value="${p.id}">${esc(p.name)} — ₹${p.price_monthly?.toLocaleString('en-IN')}/mo · ${p.max_users} users · ${p.max_companies} companies</option>`
   ).join('');
 
   openModal('🏢 Create New Tenant', `
@@ -8065,7 +8074,7 @@ async function openEditTenantModal(tid) {
   const t = PA_TENANTS.find(t => t.id===tid);
   if (!t) return;
   const planOpts = PA_PLANS.filter(p=>p.is_active).map(p =>
-    `<option value="${p.id}" ${t.plan_id===p.id?'selected':''}>${p.name} — ₹${p.price_monthly?.toLocaleString('en-IN')}/mo · ${p.max_users}u · ${p.max_companies}co</option>`
+    `<option value="${p.id}" ${t.plan_id===p.id?'selected':''}>${esc(p.name)} — ₹${p.price_monthly?.toLocaleString('en-IN')}/mo · ${p.max_users}u · ${p.max_companies}co</option>`
   ).join('');
 
   openModal(`✏️ Edit Tenant — ${t.name}`, `
@@ -8191,7 +8200,7 @@ function initSettingsPage() {
     loadSessionsUI();
     const sel = document.getElementById('mca-cid');
     if (sel && COMPANIES && !sel.options.length) {
-      sel.innerHTML = '<option value="">All Companies</option>' + COMPANIES.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      sel.innerHTML = '<option value="">All Companies</option>' + COMPANIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
     }
   }, 100);
   const nameEl = document.getElementById('s-name');
@@ -8344,7 +8353,7 @@ async function loadMcaFilings() {
   wrap.innerHTML = `<div class="table-wrap"><table>
     <thead><tr><th>Company</th><th>Form</th><th>Due Date</th><th>Filed Date</th><th>Status</th><th>SRN</th><th>Actions</th></tr></thead>
     <tbody>${data.map(f => `<tr>
-      <td style="font-size:11.5px">${f.company_name||''}</td>
+      <td style="font-size:11.5px">${esc(f.company_name||'')}</td>
       <td><strong>${f.form_type}</strong></td>
       <td style="font-size:11px">${fd(f.due_date)}</td>
       <td style="font-size:11px">${fd(f.filed_date)||'—'}</td>
@@ -8364,7 +8373,7 @@ function openMcaModal(f) {
   el('mf-amt').value = 0;
   el('mf-status').value = 'draft';
   // populate company dropdown
-  const sel = el('mf-cid'); sel.innerHTML = COMPANIES.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  const sel = el('mf-cid'); sel.innerHTML = COMPANIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   el('mca-modal-title').textContent = 'Add MCA Filing';
   el('mca-modal').style.display = 'flex';
 }
@@ -8374,7 +8383,7 @@ async function editMcaFiling(fid) {
   _mcaEditId = fid;
   const el = id => document.getElementById(id);
   const sel = el('mf-cid');
-  sel.innerHTML = COMPANIES.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  sel.innerHTML = COMPANIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   el('mf-cid').value = f.company_id;
   el('mf-form').value = f.form_type||'';
   el('mf-status').value = f.status||'draft';
@@ -8424,7 +8433,7 @@ async function loadRecurringTemplates() {
   wrap.innerHTML = `<div class="table-wrap"><table>
     <thead><tr><th>Title</th><th>Recurrence</th><th>Due</th><th>Priority</th><th>Module</th><th>Actions</th></tr></thead>
     <tbody>${data.map(t => `<tr>
-      <td style="font-weight:600">${t.title}</td>
+      <td style="font-weight:600">${esc(t.title)}</td>
       <td>${t.recurrence||'annual'}</td>
       <td style="font-size:11px">${t.due_month?'Month '+t.due_month+(t.due_day?' Day '+t.due_day:''):'—'}</td>
       <td>${badge(t.priority)}</td>
@@ -9141,7 +9150,7 @@ function syncPBCompany() {
   if (!sel) return;
   const current = sel.value;
   sel.innerHTML = '<option value="">All Companies</option>' +
-    COMPANIES.map(c => `<option value="${c.id}" ${c.id===current?'selected':''}>${c.name}</option>`).join('');
+    COMPANIES.map(c => `<option value="${c.id}" ${c.id===current?'selected':''}>${esc(c.name)}</option>`).join('');
   // Also sync with page-specific company filters if present
   const pageCoFilter = {
     directors:'dir-co-f', 'dir-kyc':null, auditors:'aud-co-f', shareholders:'sh-co-f',
@@ -9268,7 +9277,7 @@ async function downloadExcel() {
     const coStr    = (co ? co.name : 'AllCompanies').replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20);
     const dateFrom = document.getElementById('pb-from')?.value || '';
     const dateTo   = document.getElementById('pb-to')?.value   || '';
-    const fname    = 'TaxlyCMS_' + meta.module + '_' + coStr + '_' + new Date().toISOString().slice(0,10) + '.xlsx';
+    const fname    = 'TaxlyCMS_' + meta.module + '_' + coStr + '_' + localDay() + '.xlsx';
 
     const payload = {
       module:       meta.module,
@@ -9571,7 +9580,7 @@ function buildSignatoryFields() {
         <span style="font-size:10px;color:var(--green);font-weight:400"> ✓ active only</span></label>
       <select class="fc" id="dp-director" onchange="scheduleAutoPreview()">
         ${dirs.length
-          ? dirs.map(d=>`<option value="${d.id}">${d.name} — ${d.designation} (DIN: ${d.din||'—'})</option>`).join('')
+          ? dirs.map(d=>`<option value="${d.id}">${esc(d.name)} — ${d.designation} (DIN: ${esc(d.din||'—')})</option>`).join('')
           : '<option value="">⚠ No active directors found</option>'}
       </select></div>`;
   }
@@ -9581,7 +9590,7 @@ function buildSignatoryFields() {
         <span style="font-size:10px;color:var(--green);font-weight:400"> ✓ active only</span></label>
       <select class="fc" id="dp-director2" onchange="scheduleAutoPreview()">
         <option value="">— None —</option>
-        ${dirs.map(d=>`<option value="${d.id}">${d.name} — ${d.designation} (DIN: ${d.din||'—'})</option>`).join('')}
+        ${dirs.map(d=>`<option value="${d.id}">${esc(d.name)} — ${d.designation} (DIN: ${esc(d.din||'—')})</option>`).join('')}
       </select></div>`;
   }
   if (needAud) {
@@ -9631,7 +9640,7 @@ function buildSignatoryFields_OLD() {
   if (needDirector) {
     const dirs = ents.directors || [];
     const dirOpts = dirs.length
-      ? dirs.map(d => `<option value="${d.id}">${d.name} — ${d.designation} (DIN: ${d.din||'—'})</option>`).join('')
+      ? dirs.map(d => `<option value="${d.id}">${esc(d.name)} — ${d.designation} (DIN: ${esc(d.din||'—')})</option>`).join('')
       : '<option value="">No active directors found</option>';
     html += `
       <div class="fg">
@@ -9647,7 +9656,7 @@ function buildSignatoryFields_OLD() {
   if (needDirector2) {
     const dirs = ents.directors || [];
     const dirOpts = '<option value="">— None / Same —</option>' +
-      dirs.map(d => `<option value="${d.id}">${d.name} — ${d.designation} (DIN: ${d.din||'—'})</option>`).join('');
+      dirs.map(d => `<option value="${d.id}">${esc(d.name)} — ${d.designation} (DIN: ${esc(d.din||'—')})</option>`).join('');
     html += `
       <div class="fg">
         <label class="fl">Second Signatory / Director
@@ -9762,7 +9771,7 @@ async function loadDSC() {
           : `<span style="color:var(--green)">${days}d left</span>`;
         return `<tr>
           <td style="font-weight:600">${d.holder_name}</td>
-          <td style="font-size:11.5px">${d.company_name || '—'}</td>
+          <td style="font-size:11.5px">${esc(d.company_name || '—')}</td>
           <td><span class="badge b-blue">${d.holder_type || '—'}</span></td>
           <td><span class="badge b-purple">${d.dsc_class || '—'}</span></td>
           <td style="font-size:12px">${d.issued_by || '—'}</td>
@@ -9787,7 +9796,7 @@ async function loadDSC() {
 }
 
 async function openDscModal(id = null) {
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDay();
   const twoYears = new Date(Date.now() + 2*365*86400000).toISOString().split('T')[0];
   // Fetch existing data when editing
   let existing = {};
@@ -9832,7 +9841,7 @@ async function openDscModal(id = null) {
         <input class="fc" id="dsc-custdt" type="date" value="${today}"></div>
     </div>
     <div class="fg"><label class="fl">Notes</label>
-      <textarea class="fc" id="dsc-notes" placeholder="e.g. Token kept in office locker, renewal due Feb 2026">${existing.notes||''}</textarea></div>
+      <textarea class="fc" id="dsc-notes" placeholder="e.g. Token kept in office locker, renewal due Feb 2026">${esc(existing.notes||'')}</textarea></div>
   `, `<button class="btn btn-outline" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" onclick="saveDsc(${id ? `'${id}'` : 'null'})">${id ? 'Update' : 'Add DSC Record'}</button>`);
 }
@@ -9861,7 +9870,7 @@ async function saveDsc(id) {
 }
 
 function openCustodyModal(id, name, currentStatus) {
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDay();
   openModal(`🔄 Update Custody — ${name}`, `
     <div style="background:var(--bg3);border-radius:8px;padding:11px 14px;margin-bottom:14px;font-size:12px;color:var(--text2)">
       Current status: <strong style="color:var(--text)">${currentStatus}</strong>
@@ -9904,7 +9913,7 @@ async function viewCustodyLog(id, name) {
             <td style="font-size:11.5px">${l.from_party||'—'}</td>
             <td style="font-size:11.5px">${l.to_party||'—'}</td>
             <td style="font-size:11.5px">${fd(l.action_date)}</td>
-            <td style="font-size:11.5px;color:var(--text2)">${l.notes||'—'}</td>
+            <td style="font-size:11.5px;color:var(--text2)">${esc(l.notes||'—')}</td>
             <td style="font-size:11px;color:var(--text3)">${l.recorded_by_name||'—'}</td>
           </tr>`).join('')}</tbody>
         </table>`
@@ -9976,7 +9985,7 @@ async function loadRegister() {
     <div style="background:var(--bg3);padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
       <div>
         <div style="font-weight:700;font-size:13.5px">${data.register}</div>
-        <div style="font-size:10.5px;color:var(--text3)">${data.section} · ${co.name||''} (${co.cin||''}) · As on ${new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})}</div>
+        <div style="font-size:10.5px;color:var(--text3)">${data.section} · ${esc(co.name||'')} (${esc(co.cin||'')}) · As on ${new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})}</div>
       </div>
       <div style="display:flex;gap:7px;align-items:center">
         <span class="badge b-green">${records.length} entries</span>
@@ -10095,7 +10104,7 @@ function openInterestModal(cid, id=null) {
           <option>Proprietor</option><option>Trustee</option><option>Financial Interest</option>
         </select></div>
       <div class="fg"><label class="fl">Date of Disclosure <span class="req">*</span></label>
-        <input class="fc" id="int-date" type="date" value="${new Date().toISOString().split('T')[0]}"></div>
+        <input class="fc" id="int-date" type="date" value="${localDay()}"></div>
       <div class="fg"><label class="fl">Board Resolution Date</label>
         <input class="fc" id="int-brd-date" type="date"></div>
     </div>
@@ -10142,7 +10151,7 @@ function openChargeModal(cid, id=null) {
       <div class="fg"><label class="fl">Amount (₹) <span class="req">*</span></label>
         <input class="fc" id="chg-amount" type="number" placeholder="10000000"></div>
       <div class="fg"><label class="fl">Date of Creation <span class="req">*</span></label>
-        <input class="fc" id="chg-created" type="date" value="${new Date().toISOString().split('T')[0]}"></div>
+        <input class="fc" id="chg-created" type="date" value="${localDay()}"></div>
       <div class="fg"><label class="fl">Date of Modification</label>
         <input class="fc" id="chg-modified" type="date"></div>
       <div class="fg"><label class="fl">Date of Satisfaction</label>
@@ -10198,7 +10207,7 @@ function openInvestmentModal(cid) {
       <div class="fg"><label class="fl">Amount (₹) <span class="req">*</span></label>
         <input class="fc" id="inv-amount" type="number" placeholder="500000"></div>
       <div class="fg"><label class="fl">Date of Investment <span class="req">*</span></label>
-        <input class="fc" id="inv-date" type="date" value="${new Date().toISOString().split('T')[0]}"></div>
+        <input class="fc" id="inv-date" type="date" value="${localDay()}"></div>
       <div class="fg"><label class="fl">Board Resolution Date</label>
         <input class="fc" id="inv-brd" type="date"></div>
       <div class="fg"><label class="fl">SRN of MGT-14 (if applicable)</label>
@@ -10246,7 +10255,7 @@ function openLoanModal(cid) {
       <div class="fg"><label class="fl">Amount (₹) <span class="req">*</span></label>
         <input class="fc" id="ln-amount" type="number"></div>
       <div class="fg"><label class="fl">Date <span class="req">*</span></label>
-        <input class="fc" id="ln-date" type="date" value="${new Date().toISOString().split('T')[0]}"></div>
+        <input class="fc" id="ln-date" type="date" value="${localDay()}"></div>
       <div class="fg"><label class="fl">Rate of Interest (%)</label>
         <input class="fc" id="ln-rate" type="number" step="0.01" placeholder="12.00"></div>
       <div class="fg"><label class="fl">Repayment Date</label>
@@ -10317,7 +10326,7 @@ function openRPTModal(cid) {
       <div class="fg"><label class="fl">Amount (₹)</label>
         <input class="fc" id="rpt-amount" type="number"></div>
       <div class="fg"><label class="fl">Date of Transaction <span class="req">*</span></label>
-        <input class="fc" id="rpt-date" type="date" value="${new Date().toISOString().split('T')[0]}"></div>
+        <input class="fc" id="rpt-date" type="date" value="${localDay()}"></div>
       <div class="fg"><label class="fl">Date of Board Approval</label>
         <input class="fc" id="rpt-brd" type="date"></div>
       <div class="fg"><label class="fl">Date of Shareholder Approval</label>
@@ -10359,7 +10368,7 @@ function openESOPModal(cid) {
       <div class="fg"><label class="fl">Employee ID</label>
         <input class="fc" id="esop-eid" placeholder="EMP-001"></div>
       <div class="fg"><label class="fl">Grant Date <span class="req">*</span></label>
-        <input class="fc" id="esop-gdate" type="date" value="${new Date().toISOString().split('T')[0]}"></div>
+        <input class="fc" id="esop-gdate" type="date" value="${localDay()}"></div>
       <div class="fg"><label class="fl">Options Granted <span class="req">*</span></label>
         <input class="fc" id="esop-granted" type="number" placeholder="1000"></div>
       <div class="fg"><label class="fl">Exercise Price (₹)</label>
@@ -10566,8 +10575,8 @@ async function loadWordTemplates() {
         <div style="display:flex;align-items:flex-start;gap:10px">
           <div style="width:36px;height:36px;background:${col}18;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">📄</div>
           <div style="flex:1;min-width:0">
-            <div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.name}</div>
-            <div style="font-size:11px;color:var(--text3);margin-top:2px">${t.description||''}</div>
+            <div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.name)}</div>
+            <div style="font-size:11px;color:var(--text3);margin-top:2px">${esc(t.description||'')}</div>
           </div>
         </div>
         <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -10785,7 +10794,7 @@ async function openWordGenModal(tid, tplName) {
         <label class="fl">Company <span class="req">*</span></label>
         <select class="fc" id="wgen-co" onchange="loadWgenEntities()">
           <option value="">— Select company —</option>
-          ${companies.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+          ${companies.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}
         </select>
       </div>
 
@@ -10858,7 +10867,7 @@ async function loadWgenEntities() {
   if (!data) return;
   const dirs = data.directors || [];
   const auds = data.auditors  || [];
-  const optD = dirs.map(d => `<option value="${d.id}">${d.name} (${d.designation||'Director'})</option>`).join('');
+  const optD = dirs.map(d => `<option value="${d.id}">${esc(d.name)} (${d.designation||'Director'})</option>`).join('');
   const optA = auds.map(a => `<option value="${a.id}">${a.firm_name||a.name}</option>`).join('');
   const d1 = document.getElementById('wgen-dir1');
   const d2 = document.getElementById('wgen-dir2');
@@ -10948,8 +10957,8 @@ async function loadTemplates() {
                  border-radius:8px;padding:10px 12px;margin-bottom:7px;transition:all .12s">
           <div style="display:flex;align-items:flex-start;gap:8px">
             <div style="flex:1;min-width:0;cursor:pointer" onclick="editTemplate('${t.id}')">
-              <div style="font-weight:600;font-size:12.5px;margin-bottom:2px">${t.name}</div>
-              ${t.description ? `<div style="font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.description}</div>` : ''}
+              <div style="font-weight:600;font-size:12.5px;margin-bottom:2px">${esc(t.name)}</div>
+              ${t.description ? `<div style="font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.description)}</div>` : ''}
               <div style="display:flex;gap:4px;margin-top:4px">
                 <span class="badge ${catColors[t.category]||'b-gray'}" style="font-size:10px">${t.category}</span>
                 ${t.is_system ? '<span class="badge b-gray" style="font-size:9px">SYSTEM</span>' : '<span class="badge b-green" style="font-size:9px">CUSTOM</span>'}
@@ -11241,7 +11250,7 @@ function refreshCustomChips() {
   container.style.display = '';
   document.getElementById('ph-custom-chips').innerHTML =
     CUSTOM_PLACEHOLDERS.map(p =>
-      `<span class="ql-ph-chip ql-ph-custom" onclick="insertPlaceholder('${p.name}')"
+      `<span class="ql-ph-chip ql-ph-custom" onclick="insertPlaceholder('${esc(p.name)}')"
         title="${p.description||p.label}">{{${p.name}}}</span>`
     ).join(' ');
 }
@@ -11282,9 +11291,9 @@ function openCustomPhModal() {
         ? CUSTOM_PLACEHOLDERS.map(p => `
             <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--bg3);border-radius:6px;margin-bottom:4px">
               <div>
-                <code style="font-size:11px;color:var(--purple)">{{${p.name}}}</code>
+                <code style="font-size:11px;color:var(--purple)">{{${esc(p.name)}}}</code>
                 <span style="font-size:11px;color:var(--text2);margin-left:8px">${p.label}</span>
-                ${p.description ? `<span style="font-size:10px;color:var(--text3)"> — ${p.description}</span>` : ''}
+                ${p.description ? `<span style="font-size:10px;color:var(--text3)"> — ${esc(p.description)}</span>` : ''}
               </div>
               <button class="btn btn-xs btn-danger" onclick="deleteCustomPh('${p.id}')">✕</button>
             </div>`).join('')
@@ -11651,7 +11660,7 @@ async function populateTplSelector() {
   sel.innerHTML = '<option value="">— Select Template —</option>' +
     Object.entries(groups).map(([cat, list]) =>
       `<optgroup label="${catLabels[cat]||cat}">${list.map(t =>
-        `<option value="${t.id}">${t.name}${t.is_system ? ' ★' : ''}</option>`
+        `<option value="${t.id}">${esc(t.name)}${t.is_system ? ' ★' : ''}</option>`
       ).join('')}</optgroup>`
     ).join('');
 }
@@ -11761,7 +11770,7 @@ function _buildSignatorySection() {
       </label>
       <select class="fc" id="dp-director" onchange="_schedulePreview()">
         ${dirs.length
-          ? dirs.map(d => `<option value="${d.id}">${d.name} — ${d.designation} (DIN: ${d.din||'—'})</option>`).join('')
+          ? dirs.map(d => `<option value="${d.id}">${esc(d.name)} — ${d.designation} (DIN: ${esc(d.din||'—')})</option>`).join('')
           : '<option value="">⚠️ No active directors found — add via Directors module</option>'}
       </select>
     </div>`;
@@ -11774,7 +11783,7 @@ function _buildSignatorySection() {
       </label>
       <select class="fc" id="dp-director2" onchange="_schedulePreview()">
         <option value="">— None (leave blank if not required) —</option>
-        ${dirs.map(d => `<option value="${d.id}">${d.name} — ${d.designation} (DIN: ${d.din||'—'})</option>`).join('')}
+        ${dirs.map(d => `<option value="${d.id}">${esc(d.name)} — ${d.designation} (DIN: ${esc(d.din||'—')})</option>`).join('')}
       </select>
     </div>`;
   }
@@ -11830,9 +11839,9 @@ function _buildManualSection() {
       <div style="font-size:10.5px;font-weight:700;color:var(--purple);margin-bottom:8px">🔧 Custom Placeholders</div>
       ${customInTemplate.map(cp => {
         const inputEl = cp.ph_type === 'textarea'
-          ? `<textarea class="fc" id="mp_${cp.name}" rows="3" placeholder="${cp.description||cp.label}" oninput="_schedulePreview()"></textarea>`
-          : `<input class="fc" id="mp_${cp.name}" type="${cp.ph_type||'text'}" placeholder="${cp.description||cp.label}" oninput="_schedulePreview()">`;
-        return `<div class="fg"><label class="fl">${cp.label}<span style="font-size:10px;color:var(--purple);margin-left:5px">{{${cp.name}}}</span></label>${inputEl}</div>`;
+          ? `<textarea class="fc" id="mp_${esc(cp.name)}" rows="3" placeholder="${cp.description||cp.label}" oninput="_schedulePreview()"></textarea>`
+          : `<input class="fc" id="mp_${esc(cp.name)}" type="${cp.ph_type||'text'}" placeholder="${cp.description||cp.label}" oninput="_schedulePreview()">`;
+        return `<div class="fg"><label class="fl">${cp.label}<span style="font-size:10px;color:var(--purple);margin-left:5px">{{${esc(cp.name)}}}</span></label>${inputEl}</div>`;
       }).join('')}
     </div>`;
   }
@@ -12120,7 +12129,7 @@ async function loadBMCWidget() {
         <div style="font-size:16px;margin-top:1px">${sevIcon[sev]}</div>
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:12px;font-weight:700;color:${sevColor[sev]}">${a.title}</span>
+            <span style="font-size:12px;font-weight:700;color:${sevColor[sev]}">${esc(a.title)}</span>
             <span style="font-size:10px;background:${sevColor[sev]}22;color:${sevColor[sev]};
                           border-radius:4px;padding:1px 7px;font-weight:600">${sev.toUpperCase()}</span>
             <span style="font-size:10px;color:var(--text3)">${typeLabel}</span>
@@ -12235,7 +12244,7 @@ async function runGlobalSearch() {
   var html = '';
   Object.keys(groups).forEach(function(type) {
     var icon  = _SEARCH_ICONS[type] || '📌';
-    var label = type.charAt(0).toUpperCase() + type.slice(1) + 's';
+    var label = type.charAt(0).toUpperCase() + type.slice(1) + 's'; if (type === 'company') label = 'Companies';
     html += '<div style="padding:8px 12px 4px;font-size:10px;font-weight:700;color:var(--text3);letter-spacing:.6px;text-transform:uppercase;border-top:1px solid var(--border)">'
           + icon + '  ' + label + '</div>';
     groups[type].forEach(function(r) {
@@ -12245,8 +12254,8 @@ async function runGlobalSearch() {
       var page = _SEARCH_PAGE_MAP[type] || type + 's';
       html += '<div onclick="goToResult(&quot;'+type+'&quot;,&quot;'+id+'&quot;)" '
             + 'style="display:flex;align-items:center;gap:12px;padding:9px 14px;cursor:pointer;border-radius:8px;margin:2px 6px" '
-            + 'onmouseover="this.style.background:#e0e7ff" '
-            + 'onmouseout="this.style.background:transparent">'
+            + 'onmouseover="this.style.background=&quot;#e0e7ff&quot;" '
+            + 'onmouseout="this.style.background=&quot;transparent&quot;">'
             + '<span style="font-size:18px;flex-shrink:0">'+icon+'</span>'
             + '<div style="flex:1;min-width:0">'
             +   '<div style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(name)+'</div>'
@@ -12618,14 +12627,14 @@ async function markCalFiled(id) {
     '<div class="fg"><label class="fl">SRN (System Reference Number)</label>'
     +'<input class="fc" id="mf-srn" placeholder="Enter SRN from MCA portal (optional)"></div>'
     +'<div class="fg"><label class="fl">Filed Date</label>'
-    +'<input class="fc" id="mf-date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>',
+    +'<input class="fc" id="mf-date" type="date" value="'+localDay()+'"></div>',
     '<button class="btn btn-outline" onclick="closeModal()">Cancel</button>'
     +'<button class="btn btn-success" onclick="confirmMarkFiled(&quot;'+id+'&quot;)">&#10003; Mark as Filed</button>'
   );
 }
 async function confirmMarkFiled(id) {
   var srn  = document.getElementById('mf-srn')?.value || '';
-  var fdate= document.getElementById('mf-date')?.value || new Date().toISOString().slice(0,10);
+  var fdate= document.getElementById('mf-date')?.value || localDay();
   var result = await api('/api/compliance-calendar/'+id, {
     method:'PUT',
     body: { status:'filed', filed_date:fdate, srn:srn }
@@ -12670,7 +12679,7 @@ async function openSeedCalendarModal() {
   }
   openModal('⚡ Seed Filing Deadlines',
     '<div class="fg"><label class="fl">Company <span class="req">*</span></label><select class="fc" id="seed-co">'+coOptions('','Select Company')+'</select></div>'
-    +'<div class="fg"><label class="fl">Financial Year <span class="req">*</span></label><select class="fc" id="seed-fy"><option value="2025-26">FY 2025-26</option><option value="2024-25">FY 2024-25</option></select></div>',
+    +'<div class="fg"><label class="fl">Financial Year <span class="req">*</span></label><select class="fc" id="seed-fy"><option value="2026-27">FY 2026-27</option><option value="2025-26">FY 2025-26</option><option value="2024-25">FY 2024-25</option></select></div>',
     '<button class="btn btn-outline" onclick="closeModal()">Cancel</button>'
     +'<button class="btn btn-primary" onclick="seedCalendar()">⚡ Seed Deadlines</button>'
   );
@@ -13144,7 +13153,7 @@ function navigatePATab(tab) {
 
 async function openAIDraftModal() {
   const coOpts = COMPANIES.length
-    ? COMPANIES.map(c=>`<option value="${c.id}">${c.name}</option>`).join('')
+    ? COMPANIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')
     : '<option value="">No companies found</option>';
   openModal('🤖 AI Document Drafting', `
     <div class="fg">
@@ -13285,7 +13294,7 @@ function aiDraftToTemplate() {
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
 function openESignModal(docId, docTitle) {
-  const coOpts = COMPANIES.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  const coOpts = COMPANIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
   openModal('✍️ Send for E-Signature', `
     <div style="background:var(--glow2);border:1px solid rgba(27,78,216,.15);border-radius:var(--r);padding:12px 14px;margin-bottom:16px">
       <div style="font-size:12px;font-weight:700;color:var(--accent)">📄 Document</div>
@@ -13423,7 +13432,7 @@ async function checkESignStatus(docId) {
   if (!r) return;
   const signers = (r.signatories||[]).map(s=>`
     <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
-      <div style="flex:1"><div style="font-size:12.5px;font-weight:600">${s.name}</div><div style="font-size:11px;color:var(--text3)">${s.email}</div></div>
+      <div style="flex:1"><div style="font-size:12.5px;font-weight:600">${esc(s.name)}</div><div style="font-size:11px;color:var(--text3)">${esc(s.email)}</div></div>
       <span class="badge ${s.signed?'b-green':s.viewed?'b-yellow':'b-gray'}">${s.signed?'✅ Signed':s.viewed?'👀 Viewed':'⏳ Pending'}</span>
       ${s.signed_at?`<div style="font-size:10.5px;color:var(--text3)">${new Date(s.signed_at).toLocaleDateString('en-IN')}</div>`:''}
     </div>`).join('');
@@ -13457,10 +13466,10 @@ function copyESignLink() {
 
 function openClientPortalModal(coId) {
   const co = COMPANIES.find(c=>c.id===coId) || {};
-  const coOpts = COMPANIES.map(c=>`<option value="${c.id}" ${c.id===coId?'selected':''}>${c.name}</option>`).join('');
+  const coOpts = COMPANIES.map(c=>`<option value="${c.id}" ${c.id===coId?'selected':''}>${esc(c.name)}</option>`).join('');
   openModal('🌐 Client Portal Access', `
     <div style="background:var(--glow2);border:1px solid rgba(27,78,216,.15);border-radius:var(--r);padding:12px 14px;margin-bottom:16px">
-      <div style="font-size:12px;font-weight:700;color:var(--accent)">🏢 ${co.name||'Select Company'}</div>
+      <div style="font-size:12px;font-weight:700;color:var(--accent)">🏢 ${esc(co.name||'Select Company')}</div>
       <div style="font-size:11.5px;color:var(--text2);margin-top:2px">Generate a read-only portal link for client/auditor access</div>
     </div>
     <div class="fg">
@@ -13668,7 +13677,7 @@ function _getWATemplate(type) {
   const templates = {
     compliance_alert: `Hello,\n\nThis is a compliance alert for ${co}.\n\nYou have pending compliance tasks due soon. Please log in to TaxlyCMS to review.\n\nRegards,\nTaxlyCMS`,
     dsc_expiry: `Dear Director,\n\nYour Digital Signature Certificate (DSC) is expiring soon for ${co}.\n\nPlease renew it immediately to avoid filing delays.\n\nRegards,\nTaxlyCMS`,
-    kyc_due: `Dear Director,\n\nDIR-3 KYC filing is due for the current financial year.\n\nCompany: ${co}\nDeadline: 30th September\n\nPlease complete your KYC at mca.gov.in.\n\nRegards,\nTaxlyCMS`,
+    kyc_due: `Dear Director,\n\nyour DIR-3 KYC filing is due this year.\n\nCompany: ${co}\nDeadline: 30th June\n\nPlease complete your KYC at mca.gov.in.\n\nRegards,\nTaxlyCMS`,
     meeting_reminder: `Dear Board Member,\n\nThis is a reminder that a Board Meeting is scheduled for ${co}.\n\nDate: [Meeting Date]\nTime: [Meeting Time]\nVenue: [Venue]\n\nPlease confirm your attendance.\n\nRegards,\nTaxlyCMS`,
     document_ready: `Dear Signatory,\n\nA document requiring your signature is ready on TaxlyCMS.\n\nDocument: [Document Name]\nCompany: ${co}\n\nPlease review and sign at your earliest convenience.\n\nSign here: [Sign Link]\n\nRegards,\nTaxlyCMS`,
     custom: '',
@@ -13700,7 +13709,7 @@ function openWABulkSend() {
   const coRows = COMPANIES.slice(0,10).map(c=>`
     <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg3);border-radius:6px;font-size:12.5px;cursor:pointer">
       <input type="checkbox" checked value="${c.id}" style="width:14px;height:14px">
-      <span style="flex:1">${c.name}</span>
+      <span style="flex:1">${esc(c.name)}</span>
       <span style="font-size:11px;color:var(--text3)">${c.contact_phone||'No phone'}</span>
     </label>`).join('');
   area.innerHTML = `
@@ -13863,7 +13872,7 @@ function loadAIDraftingPage() {
     const el = document.getElementById(id);
     if (!el) return;
     el.innerHTML = '<option value="">Select company…</option>' +
-      COMPANIES.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+      COMPANIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
   });
 }
 
@@ -13969,7 +13978,7 @@ async function loadESignPage() {
 function loadESignRequests() { loadESignPage(); }
 
 function openESignNewRequest() {
-  const coOpts = COMPANIES.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  const coOpts = COMPANIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
   openModal('✍️ New E-Signature Request', `
     <div class="fg"><label class="fl">Document Title</label><input class="fc" id="esign-new-title" placeholder="e.g. Board Resolution — Appointment of CFO"></div>
     <div class="fg"><label class="fl">Company</label><select class="fc" id="esign-new-co">${coOpts}</select></div>
@@ -14017,7 +14026,7 @@ async function submitESignNew() {
 
 async function loadClientPortalPage() {
   const coSel = document.getElementById('portal-co-filter');
-  if (coSel) coSel.innerHTML = '<option value="">All Companies</option>' + COMPANIES.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  if (coSel) coSel.innerHTML = '<option value="">All Companies</option>' + COMPANIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
   loadPortalLinks();
 }
 
@@ -14056,7 +14065,7 @@ function openPortalNewLink() {
 function loadWhatsAppPage() {
   // Populate company selects
   const bCo = document.getElementById('wa-bulk-co');
-  if (bCo) bCo.innerHTML = '<option value="">All Companies</option>' + COMPANIES.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  if (bCo) bCo.innerHTML = '<option value="">All Companies</option>' + COMPANIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
   // Set initial message
   previewWAPageTemplate();
   // Load WA templates
@@ -14123,7 +14132,7 @@ async function loadWATemplates() {
   if (templates.length) {
     el.innerHTML = templates.map(t=>`
       <div style="background:var(--bg3);border-radius:var(--r);padding:12px 14px;display:flex;align-items:flex-start;gap:10px">
-        <div style="flex:1"><div style="font-size:12.5px;font-weight:600">${t.name}</div>
+        <div style="flex:1"><div style="font-size:12.5px;font-weight:600">${esc(t.name)}</div>
           <div style="font-size:11.5px;color:var(--text2);margin-top:3px;line-height:1.6">${t.body?.substring(0,100)||''}…</div>
         </div>
         <div style="display:flex;gap:4px">
@@ -14165,7 +14174,7 @@ async function loadWAHistory() {
   if (msgs.length) {
     el.innerHTML = `<table><thead><tr><th>Phone</th><th>Type</th><th>Status</th><th>Sent At</th><th>Message</th></tr></thead><tbody>${
       msgs.map(m=>`<tr>
-        <td style="font-family:var(--font-mono);font-size:11.5px">${m.phone}</td>
+        <td style="font-family:var(--font-mono);font-size:11.5px">${esc(m.phone)}</td>
         <td><span class="badge b-blue">${m.type||'Manual'}</span></td>
         <td><span class="badge ${m.status==='delivered'?'b-green':m.status==='failed'?'b-red':'b-yellow'}">${m.status||'sent'}</span></td>
         <td style="font-size:11px">${m.sent_at?new Date(m.sent_at).toLocaleString('en-IN'):'—'}</td>
@@ -14463,7 +14472,7 @@ async function disable2FA() {
 // ═══════════════════════════════════════════════════════════════════════════
 // P0 FIX #1 — COMPLIANCE CALENDAR FRONTEND (Dashboard panel)
 // ═══════════════════════════════════════════════════════════════════════════
-async function loadComplianceCalendar() {
+async function loadCalendarPanelOld() {
   const year = document.getElementById('cc-yr-f')?.value || '';
   const tbl  = document.getElementById('cc-tbl');
   if (!tbl) return;
@@ -14868,13 +14877,13 @@ async function openTransferShareModal(shId, cid) {
 
   const othersOpts = (shs || [])
     .filter(s => s.id !== shId && s.is_active !== 0)
-    .map(s => `<option value="${s.id}" data-folio="${s.folio_no||''}">${s.name} (Folio: ${s.folio_no||'N/A'}, ${(s.shares_held||0).toLocaleString('en-IN')} shares)</option>`)
+    .map(s => `<option value="${s.id}" data-folio="${s.folio_no||''}">${esc(s.name)} (Folio: ${s.folio_no||'N/A'}, ${(s.shares_held||0).toLocaleString('en-IN')} shares)</option>`)
     .join('');
 
   openModal('⇄ Transfer Shares', `
     <div style="background:var(--glow2);border:1px solid rgba(27,78,216,.15);border-radius:var(--r);padding:12px 14px;margin-bottom:16px">
       <div style="font-size:12px;font-weight:700;color:var(--accent)">📈 Transferor</div>
-      <div style="font-size:13.5px;font-weight:700;color:var(--text)">${sh.name}</div>
+      <div style="font-size:13.5px;font-weight:700;color:var(--text)">${esc(sh.name)}</div>
       <div style="font-size:11.5px;color:var(--text2);margin-top:2px">
         Folio: <code>${sh.folio_no||'N/A'}</code> &nbsp;·&nbsp;
         Class: ${sh.share_class} &nbsp;·&nbsp;
@@ -15001,5 +15010,67 @@ document.addEventListener('DOMContentLoaded', function() {
 
 </script>
 
+
+<!-- taxly-fixes-1 -->
+<style>
+@media(max-width:768px){#login-screen{overflow-y:auto}.login-left,.login-right{flex:none!important;height:auto!important}}
+#bulk-toolbar{display:none;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:550;gap:10px;align-items:center;background:var(--bg2,#fff);border:1px solid var(--border,#ddd);border-radius:12px;padding:10px 16px;box-shadow:0 8px 30px rgba(0,0,0,.2)}
+#reset-screen input{width:100%;padding:10px 14px;border:1.5px solid #dde2ef;border-radius:8px;font-size:14px;box-sizing:border-box;margin-bottom:14px}
+</style>
+<div id="reset-screen" style="display:none;position:fixed;inset:0;background:#f4f6fb;z-index:1001;align-items:center;justify-content:center">
+ <div style="background:#fff;color:#0f1829;border-radius:16px;padding:40px;width:100%;max-width:420px;box-sizing:border-box;box-shadow:0 8px 40px rgba(0,0,0,.1)">
+  <div style="font-size:22px;font-weight:700;text-align:center;margin-bottom:20px">Set a new password</div>
+  <div id="rp-form">
+   <input id="rp-pw1" type="password" autocomplete="new-password" placeholder="New password (8+ characters)">
+   <input id="rp-pw2" type="password" autocomplete="new-password" placeholder="Repeat new password">
+   <div id="rp-err" style="display:none;color:#d12b2b;font-size:13px;margin-bottom:12px"></div>
+   <button id="rp-btn" onclick="submitResetPassword()" style="width:100%;padding:12px;background:#1d50e0;color:#fff;border:0;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer">Update Password</button>
+  </div>
+  <div id="rp-success" style="display:none;text-align:center;color:#0a8c5a;font-weight:600">Password updated. You can sign in now.</div>
+  <div style="text-align:center;margin-top:20px"><a onclick="hideForgotPassword()" style="font-size:13px;color:#1d50e0;cursor:pointer;text-decoration:underline">Back to Sign In</a></div>
+ </div>
+</div>
+<div id="global-search-modal" style="display:none" onclick="if(event.target===this)closeGlobalSearch()">
+ <div style="background:var(--bg2,#fff);border-radius:14px;width:600px;max-width:94vw;max-height:70vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+  <input id="global-search-input" class="fc" placeholder="Search companies, directors, tasks..." style="width:calc(100% - 24px);margin:12px" oninput="clearTimeout(window._gst);window._gst=setTimeout(runGlobalSearch,250)">
+  <div id="global-search-results"></div>
+ </div>
+</div>
+<div id="bulk-toolbar"><b id="bulk-count"></b>
+ <select class="fc" id="bulk-status-sel" style="width:150px"><option value="">Set status...</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="review">Review</option><option value="completed">Completed</option></select>
+ <button class="btn btn-primary btn-sm" onclick="bulkAction('status')">Apply</button>
+ <button class="btn btn-outline btn-sm" onclick="clearBulkSelection()">Clear</button>
+</div>
+<script>
+function localDay(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+async function openTaskModal(id,opts){
+  await openTskModal(id||null);
+  var s=document.getElementById('tsk-st');
+  if(s&&opts&&opts.status) s.value=opts.status;
+}
+function openNewPlanModal(){openPlanModal();}
+function openChangePassword(){
+  openModal('Change password','<div class="fg"><label class="fl">Current password</label><input class="fc" id="cp-old" type="password" autocomplete="current-password"></div><div class="fg"><label class="fl">New password (8+ characters)</label><input class="fc" id="cp-new" type="password" autocomplete="new-password"></div><div class="fg"><label class="fl">Repeat new password</label><input class="fc" id="cp-new2" type="password" autocomplete="new-password"></div>',
+  '<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveNewPassword()">Save</button>');
+}
+async function saveNewPassword(){
+  var o=document.getElementById('cp-old').value,n=document.getElementById('cp-new').value;
+  if(n.length<8){toast('Use at least 8 characters','err');return;}
+  if(n!==document.getElementById('cp-new2').value){toast('The new passwords do not match','err');return;}
+  var r=await api('/api/auth/change-password',{method:'POST',body:{old_password:o,new_password:n}});
+  if(r&&r.success){toast('Password changed','ok');closeModal();}
+}
+(function(){
+  function norm(d){
+    var a=Array.isArray(d)?d:((d&&(d.deadlines||d.entries||d.data))||[]);
+    return a.map(function(x){return x.form_code?x:Object.assign({},x,{form_code:x.form||'',form_name:x.description||x.form||''});});
+  }
+  ['renderCalGrid','renderCalList'].forEach(function(n){
+    var old=window[n]; if(typeof old==='function') window[n]=function(d,p){return old(norm(d),p);};
+  });
+  var wiz=window.showOnboardingWizard;
+  window.showOnboardingWizard=function(){if(document.getElementById('onboarding-wizard')&&wiz)wiz();};
+})();
+</script>
 </body>
 </html>

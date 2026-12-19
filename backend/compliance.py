@@ -21,6 +21,14 @@ def run_compliance_checks():
     today = date.today()
     results = {"auditor_expiry":0,"din_kyc":0,"dsc_expiry":0,"meeting_pending":0}
     conn = get_db(); c = conn.cursor()
+    seen = set()
+    def _up(cid, etype, eid, atype, title, msg, due, sev):
+        seen.add((atype, str(eid)))
+        _upsert(c, cid, etype, eid, atype, title, msg, due, sev)
+        # keep the wording and severity of an existing alert current
+        c.execute("UPDATE alerts SET title=%s, message=%s, due_date=%s, severity=%s "
+                  "WHERE entity_id=%s AND alert_type=%s AND status='active'",
+                  (title, msg, due, sev, eid, atype))
 
     # ── Auditor expiry ───────────────────────────────────────────────────────
     c.execute("SELECT a.*,co.name as company_name FROM auditors a JOIN companies co ON a.company_id=co.id WHERE a.is_active=1 AND a.end_date IS NOT NULL")
@@ -32,7 +40,7 @@ def run_compliance_checks():
         elif days <= 7: sev,msg = "critical",f"Expires in {days}d"
         elif days <= 30: sev,msg = "high",f"Expires in {days}d"
         else: continue
-        _upsert(c,aud["company_id"],"auditor",aud["id"],"expiry",
+        _up(aud["company_id"],"auditor",aud["id"],"expiry",
                 f"Auditor Expiring — {aud['name']}",
                 f"{aud.get('firm_name',aud['name'])}'s appointment {msg}. File ADT-1.",
                 aud["end_date"],sev)
@@ -50,7 +58,7 @@ def run_compliance_checks():
         elif days <= 7: sev,msg = "critical",f"Due in {days}d"
         elif days <= 30: sev,msg = "high",f"Due in {days}d"
         else: continue
-        _upsert(c,dr["company_id"],"director",dr["id"],"kyc_due",
+        _up(dr["company_id"],"director",dr["id"],"kyc_due",
                 f"DIR-3 KYC Due — {dr['name']}",
                 f"DIN KYC for {dr['name']} (DIN:{dr.get('din','?')}) {msg}. Avoid DIN deactivation.",
                 dr["next_due_date"],sev)
@@ -69,7 +77,7 @@ def run_compliance_checks():
         elif days <= 7: sev,msg = "critical",f"Expires in {days}d"
         elif days <= 30: sev,msg = "high",f"Expires in {days}d"
         else: continue
-        _upsert(c,dsc["company_id"],"dsc",dsc["id"],"dsc_expiry",
+        _up(dsc["company_id"],"dsc",dsc["id"],"dsc_expiry",
                 f"DSC Expiring — {dsc['holder_name']}",
                 f"DSC of {dsc['holder_name']} ({dsc['dsc_class']}) {msg}. Renew immediately.",
                 dsc["valid_to"],sev)
@@ -80,11 +88,18 @@ def run_compliance_checks():
                  JOIN companies co ON m.company_id=co.id
                  WHERE m.status='scheduled' AND m.meeting_date < %s""",(today.isoformat(),))
     for mtg in rows(c.fetchall()):
-        _upsert(c,mtg["company_id"],"meeting",mtg["id"],"minutes_pending",
+        _up(mtg["company_id"],"meeting",mtg["id"],"minutes_pending",
                 f"Minutes Pending — {mtg['meeting_type']} {mtg['meeting_no'] or ''}",
                 f"{mtg['meeting_type']} on {mtg['meeting_date']} — minutes not drafted.",
                 mtg["meeting_date"],"medium")
         results["meeting_pending"]+=1
+
+    # Clear alerts whose reason no longer applies (renewed, filed, resigned). 'cleared' lets a later reminder return.
+    c.execute("SELECT id, entity_id, alert_type FROM alerts WHERE status='active' "
+              "AND alert_type IN ('expiry','kyc_due','dsc_expiry','minutes_pending')")
+    for al in rows(c.fetchall()):
+        if (al["alert_type"], str(al["entity_id"])) not in seen:
+            c.execute("UPDATE alerts SET status='cleared' WHERE id=%s", (al["id"],))
 
     conn.commit(); conn.close()
     return results
@@ -98,9 +113,15 @@ def _pd(s):
 
 def _upsert(c,company_id,entity_type,entity_id,alert_type,title,message,due_date,severity):
     # Check for any existing alert for this entity — active, dismissed, or resolved
-    c.execute("SELECT id,status FROM alerts WHERE entity_type=%s AND entity_id=%s AND alert_type=%s ORDER BY created_at DESC LIMIT 1",
+    c.execute("SELECT id,status,due_date FROM alerts WHERE entity_type=%s AND entity_id=%s AND alert_type=%s ORDER BY created_at DESC LIMIT 1",
               (entity_type,entity_id,alert_type))
     ex = c.fetchone()
+    if ex:
+        ex_due = ex['due_date'] if isinstance(ex,dict) else ex[2]
+        # A cleared alert, or one closed for an earlier due date, must not hide the next reminder
+        if ex['status' if isinstance(ex,dict) else 1] == 'cleared' or \
+           (ex['status' if isinstance(ex,dict) else 1] != 'active' and str(ex_due or '')[:10] != str(due_date or '')[:10]):
+            ex = None
     if ex:
         ex_id     = ex['id']     if isinstance(ex,dict) else ex[0]
         ex_status = ex['status'] if isinstance(ex,dict) else ex[1]
@@ -112,8 +133,8 @@ def _upsert(c,company_id,entity_type,entity_id,alert_type,title,message,due_date
             # User manually dismissed/resolved — respect that, do NOT recreate
             pass
     else:
-        c.execute("INSERT INTO alerts (id,company_id,entity_type,entity_id,alert_type,title,message,due_date,severity) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                  (str(uuid.uuid4()),company_id,entity_type,entity_id,alert_type,title,message,due_date,severity))
+        c.execute("INSERT INTO alerts (id,company_id,entity_type,entity_id,alert_type,title,message,due_date,severity,tenant_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,(SELECT tenant_id FROM companies WHERE id=%s))",
+                  (str(uuid.uuid4()),company_id,entity_type,entity_id,alert_type,title,message,due_date,severity,company_id))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
