@@ -2122,6 +2122,8 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
 .sidebar:not(.sb-collapsed) .nav-group.collapsed:has(.nav-count:not([style*="none"])) .nav-group-label::after{content:'';width:8px;height:8px;border-radius:50%;background:#f0c463}
 .sidebar.sb-collapsed .nav-group-items{visibility:visible!important}
 .user-chip-name{font-size:15.5px} .user-chip-role{font-size:14px} .sidebar-footer .nav-label,.sidebar-footer>button{font-size:15px!important} .nav-count{font-size:13px;line-height:20px}
+/* Admin stays at the bottom of the sidebar */
+.sidebar nav{display:flex;flex-direction:column} .sidebar nav>.nav-group{flex:none} #admin-nav{margin-top:auto;padding-top:8px!important} .sidebar:not(.sb-collapsed) #admin-nav::before{content:'';display:block;height:1px;background:rgba(255,255,255,.12);margin:0 12px 6px}
 </style>
 </head>
 <body>
@@ -2738,6 +2740,20 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
         </div>
       </div>
 
+      <!-- ADVANCED TOOLS -->
+      <div class="nav-group" id="grp-advanced">
+        <div class="nav-group-header" onclick="toggleNavGroup('grp-advanced')">
+          <span class="nav-group-label">Tools</span>
+          <span class="nav-group-chevron">▾</span>
+        </div>
+        <div class="nav-group-items" style="padding:0 5px 4px">
+          <div class="nav-item" data-page="ai-drafting"   data-tip="AI Drafting">  <span class="nav-icon">🤖</span><span class="nav-label">AI Drafting</span></div>
+          <div class="nav-item" data-page="esign"         data-tip="E-Signatures"> <span class="nav-icon">✍️</span><span class="nav-label">E-Signatures</span></div>
+          <div class="nav-item" data-page="client-portal" data-tip="Client Portal"> <span class="nav-icon">🌐</span><span class="nav-label">Client Portal</span><span class="nav-count" id="portal-count" style="display:none">0</span></div>
+          <div class="nav-item" data-page="whatsapp"      data-tip="WhatsApp">      <span class="nav-icon">📲</span><span class="nav-label">WhatsApp</span></div>
+        </div>
+      </div>
+
       <!-- Admin (role-gated) -->
       <div class="nav-group" id="admin-nav" style="display:none">
         <div class="nav-group-header" onclick="toggleNavGroup('admin-nav')">
@@ -2752,21 +2768,6 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
           <div class="nav-item" data-page="audit-log"           data-tip="Audit Trail">         <span class="nav-icon">📋</span><span class="nav-label">Audit Trail</span></div>
           <div class="nav-item" data-page="mca-filings"         data-tip="MCA Filings">         <span class="nav-icon">📁</span><span class="nav-label">MCA Filings</span></div>
           <div class="nav-item" data-page="recurring-templates" data-tip="Recurring Templates"> <span class="nav-icon">🔄</span><span class="nav-label">Recurring Templates</span></div>
-        </div>
-      </div>
-
-    
-      <!-- ADVANCED TOOLS -->
-      <div class="nav-group" id="grp-advanced">
-        <div class="nav-group-header" onclick="toggleNavGroup('grp-advanced')">
-          <span class="nav-group-label">Tools</span>
-          <span class="nav-group-chevron">▾</span>
-        </div>
-        <div class="nav-group-items" style="padding:0 5px 4px">
-          <div class="nav-item" data-page="ai-drafting"   data-tip="AI Drafting">  <span class="nav-icon">🤖</span><span class="nav-label">AI Drafting</span></div>
-          <div class="nav-item" data-page="esign"         data-tip="E-Signatures"> <span class="nav-icon">✍️</span><span class="nav-label">E-Signatures</span></div>
-          <div class="nav-item" data-page="client-portal" data-tip="Client Portal"> <span class="nav-icon">🌐</span><span class="nav-label">Client Portal</span></div>
-          <div class="nav-item" data-page="whatsapp"      data-tip="WhatsApp">      <span class="nav-icon">📲</span><span class="nav-label">WhatsApp</span></div>
         </div>
       </div>
     </nav>
@@ -3993,87 +3994,7 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
 </div>
 
 <!-- ── CLIENT PORTAL ── -->
-<div class="page" id="page-client-portal">
-  <div class="adv-layout">
-
-    <!-- Left sidebar -->
-    <aside class="adv-sidebar">
-      <div class="adv-sidebar-header">
-        <div class="adv-sidebar-icon" style="background:linear-gradient(135deg,#6530b5,#8b5cf6)">🌐</div>
-        <div>
-          <div class="adv-sidebar-title">Client Portal</div>
-          <div class="adv-sidebar-sub">Secure read-only access</div>
-        </div>
-      </div>
-
-      <!-- Stats -->
-      <div class="adv-stats-grid">
-        <div class="adv-stat-tile" style="--accent-c:#0d8a56">
-          <div class="adv-stat-num" id="portal-stat-active">—</div>
-          <div class="adv-stat-label">Active</div>
-        </div>
-        <div class="adv-stat-tile" style="--accent-c:#1b4ed8">
-          <div class="adv-stat-num" id="portal-stat-views">—</div>
-          <div class="adv-stat-label">Views</div>
-        </div>
-      </div>
-
-      <div class="adv-section-label">Access Levels</div>
-      <div style="display:flex;flex-direction:column;gap:6px">
-        <div class="adv-access-level" style="--lvl-c:#0d8a56">
-          <span class="adv-access-dot"></span>
-          <div><div class="adv-access-name">Documents Only</div><div class="adv-access-desc">Shared documents</div></div>
-        </div>
-        <div class="adv-access-level" style="--lvl-c:#02a8d0">
-          <span class="adv-access-dot"></span>
-          <div><div class="adv-access-name">Compliance View</div><div class="adv-access-desc">Status + calendar</div></div>
-        </div>
-        <div class="adv-access-level" style="--lvl-c:#6530b5">
-          <span class="adv-access-dot"></span>
-          <div><div class="adv-access-name">Full Read-Only</div><div class="adv-access-desc">All modules</div></div>
-        </div>
-        <div class="adv-access-level" style="--lvl-c:#c46800">
-          <span class="adv-access-dot"></span>
-          <div><div class="adv-access-name">Custom Modules</div><div class="adv-access-desc">Selected sections</div></div>
-        </div>
-      </div>
-
-      <button class="adv-btn-primary" style="width:100%;margin-top:16px" onclick="openPortalNewLink()">
-        🔗 Generate New Link
-      </button>
-    </aside>
-
-    <!-- Main content -->
-    <div class="adv-main">
-      <div class="adv-page-hero" style="background:linear-gradient(135deg,rgba(101,48,181,.07),rgba(139,92,246,.03))">
-        <div class="adv-hero-badge" style="background:linear-gradient(135deg,#6530b5,#8b5cf6)">🌐 Secure Access</div>
-        <div class="adv-hero-title">Client Portal Links</div>
-        <div class="adv-hero-sub">Generate secure, read-only portal links for clients, auditors, and stakeholders. Each link has its own expiry, access level, and audit trail.</div>
-      </div>
-
-      <div class="adv-toolbar">
-        <div class="adv-toolbar-left">
-          <select class="adv-select" style="width:220px;height:34px" id="portal-co-filter" onchange="loadPortalLinks()">
-            <option value="">All Companies</option>
-          </select>
-        </div>
-        <div style="display:flex;gap:8px">
-          <button class="adv-btn-outline" onclick="loadPortalLinks()">↺ Refresh</button>
-          <button class="adv-btn-primary" onclick="openPortalNewLink()">+ Generate Link</button>
-        </div>
-      </div>
-
-      <div id="portal-links-table" class="adv-table-wrap">
-        <div class="adv-empty-state">
-          <div class="adv-empty-icon">🔗</div>
-          <div class="adv-empty-title">No portal links yet</div>
-          <div class="adv-empty-sub">Click <strong>Generate Link</strong> to create a read-only portal for a client or auditor.</div>
-          <button class="adv-btn-primary" style="margin-top:14px" onclick="openPortalNewLink()">+ Generate First Link</button>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
+<div class="page" id="page-client-portal"><div id="cp-root"><div class="loading"><div class="spin"></div></div></div></div>
 
 <!-- ── WHATSAPP BUSINESS ── -->
 <div class="page" id="page-whatsapp">
@@ -4401,7 +4322,7 @@ const PAGE_META = {
   settings:             { title:'Settings', sub:'Account, security and firm preferences', cta:null },
   'ai-drafting':        { title:'AI Drafting', sub:'Prepare first drafts for professional review', cta:'New draft' },
   esign:                { title:'E-Signatures', sub:'Signature requests and their status', cta:'+ New request' },
-  'client-portal':      { title:'Client Portal', sub:'Read-only access for clients and auditors', cta:'+ Create link' },
+  'client-portal': { title:'Client Portal', sub:'Private pages for clients: filings, documents and messages', cta:'+ Create link' },
   whatsapp:             { title:'WhatsApp', sub:'Send reminders to clients by WhatsApp or SMS', cta:null },
   platform:    { title:'Firm Management', sub:'Firms, plans and billing', cta:'+ New firm' },
   whatsapp:    { title:'WhatsApp', sub:'Send reminders to clients by WhatsApp or SMS', cta:null },
@@ -4939,7 +4860,7 @@ function badge(s, extra = '') {
   const map = {
     active:'b-green',inactive:'b-gray',compliant:'b-green',filed:'b-green',overdue:'b-red',
     due_soon:'b-orange',pending:'b-yellow','in_progress':'b-blue',completed:'b-green',
-    critical:'b-red',high:'b-orange',medium:'b-yellow',low:'b-green',review:'b-purple',resigned:'b-gray',paid:'b-green',unpaid:'b-blue',cancelled:'b-gray',connected:'b-green','not set up':'b-yellow',expired:'b-red',valid:'b-green',expiring_soon:'b-orange',scheduled:'b-blue',held:'b-green',
+    critical:'b-red',high:'b-orange',medium:'b-yellow',low:'b-green',review:'b-purple',resigned:'b-gray',awaited:'b-yellow','to check':'b-blue',complete:'b-green','switched off':'b-gray','new from client':'b-blue','from client':'b-gray',shared:'b-green','new':'b-blue',paid:'b-green',unpaid:'b-blue',cancelled:'b-gray',connected:'b-green','not set up':'b-yellow',expired:'b-red',valid:'b-green',expiring_soon:'b-orange',scheduled:'b-blue',held:'b-green',
     cancelled:'b-gray','private limited':'b-blue','public limited':'b-purple',
     'one person company':'b-cyan','section 8 company':'b-green',
   };
@@ -13524,146 +13445,12 @@ function copyESignLink() {
 // ║  Generate shareable read-only links for clients; manage access tokens    ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
-function openClientPortalModal(coId) {
-  const co = COMPANIES.find(c=>c.id===coId) || {};
-  const coOpts = COMPANIES.map(c=>`<option value="${c.id}" ${c.id===coId?'selected':''}>${esc(c.name)}</option>`).join('');
-  openModal('🌐 Client Portal Access', `
-    <div style="background:var(--glow2);border:1px solid rgba(27,78,216,.15);border-radius:var(--r);padding:12px 14px;margin-bottom:16px">
-      <div style="font-size:12px;font-weight:700;color:var(--accent)">🏢 ${esc(co.name||'Select Company')}</div>
-      <div style="font-size:11.5px;color:var(--text2);margin-top:2px">Generate a read-only portal link for client/auditor access</div>
-    </div>
-    <div class="fg">
-      <label class="fl">Company</label>
-      <select class="fc" id="portal-modal-co">${coOpts}</select>
-    </div>
-    <div class="fg2">
-      <div class="fg">
-        <label class="fl">Access Level</label>
-        <select class="fc" id="portal-access" onchange="togglePortalCustom()">
-          <option value="documents_only">Documents Only</option>
-          <option value="compliance_view">Compliance Overview</option>
-          <option value="full_readonly">Full Read-Only</option>
-          <option value="custom">Custom Modules</option>
-        </select>
-      </div>
-      <div class="fg">
-        <label class="fl">Expires In</label>
-        <select class="fc" id="portal-expiry">
-          <option value="7">7 days</option>
-          <option value="30" selected>30 days</option>
-          <option value="90">90 days</option>
-          <option value="0">Never expires</option>
-        </select>
-      </div>
-    </div>
-    <div id="portal-custom-modules" style="display:none">
-      <label class="fl" style="margin-bottom:6px">Select Modules</label>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
-        ${['Documents','Meetings','Shareholders','Directors','Registers','Compliance Calendar','MCA Filings','Alerts'].map(m=>`
-          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 10px;background:var(--bg3);border-radius:6px;cursor:pointer">
-            <input type="checkbox" value="${m.toLowerCase().replace(' ','-')}" checked style="width:14px;height:14px"> ${m}
-          </label>`).join('')}
-      </div>
-    </div>
-    <div class="fg">
-      <label class="fl">Client Name / Email (for audit trail)</label>
-      <input class="fc" id="portal-client" placeholder="e.g. CA Sharma or client@company.com">
-    </div>
-    <div class="fg">
-      <label class="fl">Optional Password Protection</label>
-      <input class="fc" type="password" id="portal-password" placeholder="Leave blank for no password">
-    </div>
-    <div id="portal-link-area" style="display:none">
-      <div class="fsec">🔗 Generated Portal Link</div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <input class="fc" id="portal-link-val" readonly style="font-family:var(--font-mono);font-size:11.5px">
-        <button class="btn btn-sm btn-outline" onclick="copyPortalLink()">📋 Copy</button>
-        <button class="btn btn-sm btn-outline" onclick="window.open(document.getElementById('portal-link-val')?.value,'_blank')">↗ Open</button>
-      </div>
-      <div style="font-size:11px;color:var(--text3);margin-top:6px" id="portal-link-meta"></div>
-    </div>
-  `,
-  `<button class="btn btn-outline" onclick="closeModal()">Cancel</button>
-   <button class="btn btn-outline" onclick="managePortalLinks(document.getElementById('portal-modal-co')?.value)">📋 Active Links</button>
-   <button class="btn btn-primary" onclick="generatePortalLink(document.getElementById('portal-modal-co')?.value)">🔗 Generate Link</button>`
-  );
-}
-
-function togglePortalCustom() {
-  const v = document.getElementById('portal-access')?.value;
-  const c = document.getElementById('portal-custom-modules');
-  if (c) c.style.display = v==='custom' ? '' : 'none';
-}
 
 
-async function generatePortalLink(coId) {
-  const actualCoId = coId || document.getElementById('portal-modal-co')?.value;
-  const access   = document.getElementById('portal-access')?.value || 'full_readonly';
-  const expiry   = parseInt(document.getElementById('portal-expiry')?.value||'30');
-  const client   = document.getElementById('portal-client')?.value || '';
-  const password = document.getElementById('portal-password')?.value || '';
 
-  if (!actualCoId) { toast('Select a company first','err'); return; }
 
-  const modules = access==='custom'
-    ? Array.from(document.querySelectorAll('#portal-custom-modules input:checked')).map(i=>i.value)
-    : null;
 
-  const r = await api('/api/portal/generate-link', { method:'POST',
-    body:{ company_id:actualCoId, access_level:access, expires_days:expiry, client_name:client, password, modules }
-  });
 
-  const linkArea = document.getElementById('portal-link-area');
-  const linkVal  = document.getElementById('portal-link-val');
-  const linkMeta = document.getElementById('portal-link-meta');
-  if (!linkArea) return;
-
-  linkArea.style.display='';
-  const token = r?.token || ('portal_'+Math.random().toString(36).slice(2,10).toUpperCase());
-  const link  = r?.url || `${location.origin}/portal/${token}`;
-  if (linkVal) linkVal.value = link;
-  if (linkMeta) {
-    const exp = expiry > 0 ? `Expires: ${new Date(Date.now()+expiry*86400000).toLocaleDateString('en-IN')}` : 'Never expires';
-    linkMeta.textContent = `${exp} · Access: ${access.replace('_',' ')} · ${password?'🔒 Password protected':'🔓 No password'}${client?' · Client: '+client:''}`;
-  }
-  toast('Portal link generated ✓','ok');
-}
-
-async function managePortalLinks(coId) {
-  const r = await api(`/api/portal/links?company_id=${coId}`);
-  const links = r?.links || [];
-  const rows = links.length ? links.map(l=>`
-    <tr>
-      <td style="font-family:var(--font-mono);font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis">${l.token||'—'}</td>
-      <td>${l.client_name||'—'}</td>
-      <td><span class="badge ${l.active?'b-green':'b-gray'}">${l.active?'Active':'Revoked'}</span></td>
-      <td style="font-size:11.5px">${l.expires_at?new Date(l.expires_at).toLocaleDateString('en-IN'):'Never'}</td>
-      <td>${l.last_accessed?new Date(l.last_accessed).toLocaleDateString('en-IN'):'Never'}</td>
-      <td><button class="btn btn-xs btn-danger" onclick="revokePortalLink('${l.id}')">Revoke</button></td>
-    </tr>`).join('')
-  : '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text3)">No portal links generated yet</td></tr>';
-
-  openModal('🔗 Active Portal Links', `
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Token</th><th>Client</th><th>Status</th><th>Expires</th><th>Last Access</th><th></th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>
-  `, [{ text:'+ New Link', cls:'btn-primary', fn:`openClientPortalModal('${coId}')` }], 'modal-lg');
-}
-
-async function revokePortalLink(linkId) {
-  if (!confirm('Revoke this portal link? Client will lose access immediately.')) return;
-  await api(`/api/portal/links/${linkId}/revoke`, { method:'POST' });
-  toast('Portal link revoked','ok');
-  closeModal();
-}
-
-function copyPortalLink() {
-  const val = document.getElementById('portal-link-val')?.value;
-  if (val) navigator.clipboard.writeText(val).then(()=>toast('Portal link copied ✓','ok'));
-}
 
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
@@ -14084,43 +13871,8 @@ async function submitESignNew() {
   else toast((r?.error||'Send failed'),'err');
 }
 
-async function loadClientPortalPage() {
-  const coSel = document.getElementById('portal-co-filter');
-  if (coSel) coSel.innerHTML = '<option value="">All Companies</option>' + COMPANIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
-  loadPortalLinks();
-}
 
-async function loadPortalLinks() {
-  const coId = document.getElementById('portal-co-filter')?.value || '';
-  const r    = await api('/api/portal/links'+(coId?'?company_id='+coId:''), {silent:true});
-  const tbl  = document.getElementById('portal-links-table');
-  const links= r?.links || [];
-  const actStat  = document.getElementById('portal-stat-active');
-  const viewStat = document.getElementById('portal-stat-views');
-  if (actStat) actStat.textContent = links.filter(l=>l.active).length;
-  if (viewStat) viewStat.textContent = links.reduce((s,l)=>s+(l.view_count||0),0);
-  if (!tbl) return;
-  tbl.innerHTML = links.length ? `<table><thead><tr><th>Company</th><th>Client</th><th>Access</th><th>Expires</th><th>Views</th><th>Status</th><th></th></tr></thead><tbody>${
-    links.map(l=>`<tr>
-      <td style="font-weight:600">${COMPANIES.find(c=>c.id===l.company_id)?.name||'—'}</td>
-      <td>${l.client_name||'—'}</td>
-      <td><span class="badge b-blue">${(l.access_level||'').replace('_',' ')}</span></td>
-      <td style="font-size:11.5px">${l.expires_at?new Date(l.expires_at).toLocaleDateString('en-IN'):'Never'}</td>
-      <td>${l.view_count||0}</td>
-      <td><span class="badge ${l.active?'b-green':'b-gray'}">${l.active?'Active':'Revoked'}</span></td>
-      <td style="display:flex;gap:4px">
-        <button class="btn btn-xs btn-outline" onclick="navigator.clipboard.writeText('${location.origin}/portal/'+l.token).then(()=>toast('Copied','ok'))">📋</button>
-        <button class="btn btn-xs btn-danger" onclick="revokePortalLink('${l.id}')">Revoke</button>
-      </td>
-    </tr>`).join('')
-  }</tbody></table>`
-  : '<div class="empty-state"><div class="empty-icon">🌐</div><div class="empty-title">No portal links yet</div><div class="empty-sub">Generate a read-only portal link for a client or auditor</div></div>';
-}
 
-function openPortalNewLink() {
-  if (COMPANIES.length === 0) { toast('Load companies first','err'); return; }
-  openClientPortalModal(COMPANIES[0].id);
-}
 
 function loadWhatsAppPage() {
   // Populate company selects
@@ -15472,6 +15224,61 @@ function arTemplates(){openModal('Word templates','<p style="margin-bottom:10px;
 async function arTplGet(k){try{await fetchAndDownload('/api/annual-reports/templates/'+k,'GET',null,AR_REP.find(function(x){return x[0]===k;})[1].replace("'",'')+' template.docx');}catch(e){toast(e.message,'err');}}
 function arTplUp(k){var i=document.createElement('input');i.type='file';i.accept='.docx';i.onchange=async function(){if(!i.files[0])return;var f=new FormData();f.append('file',i.files[0]);var r=await apiForm('/api/annual-reports/templates/'+k,f);if(!r)return;if(!AR.custom.includes(k))AR.custom.push(k);arTemplates();arChecks();toast(r.unknown.length?'Uploaded, but these names are not known and stay empty: '+r.unknown.join(', '):'Template uploaded',r.unknown.length?'err':'ok');};i.click();}
 async function arTplDel(k){if(confirm('Go back to the standard template?')&&await api('/api/annual-reports/templates/'+k,{method:'DELETE'})){AR.custom=AR.custom.filter(function(x){return x!==k;});arTemplates();arChecks();toast('Standard template restored','ok');}}
+</script>
+<!-- client portal -->
+<script>
+/* ══ Client portal ══ */
+var CP={d:null,tab:'links',co:''};
+var CP_SETS={client:['filings','requests','documents','messages','report','meetings','directors'],auditor:['filings','documents','meetings','directors','shareholders','auditors','report'],docs:['requests','documents','messages']};
+var CP_LISTS=[['Annual filing',['Signed financial statements','Signed audit report with UDIN','Bank statements for the year','List of shareholders and share transfers','Details of related party transactions','Photo of the registered office']],['Director KYC',["Director's PAN","Director's Aadhaar",'Passport size photo','Mobile number and email address for OTP','Address proof (not older than 2 months)']],['New director',['PAN','Aadhaar','Photo','Address proof (not older than 2 months)','Signed consent in DIR-2','Signed declaration in DIR-8','Mobile number and email address']]];
+async function loadClientPortalPage(){var r=await api('/api/portal/overview');if(!r)return;r.section_list=r.section_names;r.section_names=Object.fromEntries(r.section_names);CP.d=r;cpDraw();cpBadge();}
+async function cpBadge(){var n=document.getElementById('portal-count');if(!n||!ME||ME.is_platform_admin)return;var r=await api('/api/portal/unread',{silent:true});if(!r)return;n.textContent=r.n;n.style.display=r.n?'':'none';}
+function cpDraw(){
+  var d=CP.d,f=function(a){return a.filter(function(x){return !CP.co||x.company_id===CP.co;});},L=f(d.links),R=f(d.requests),F=f(d.files),M=f(d.messages),un=M.filter(function(m){return m.sender==='client'&&!m.seen;}).length,nf=F.filter(function(x){return x.direction==='from_client'&&!x.seen;}).length;
+  document.getElementById('cp-root').innerHTML='<div class="stats-grid" style="display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:18px">'+[[L.filter(function(l){return l.status==='active';}).length,'Active links'],[R.filter(function(r){return r.status==='open';}).length,'Documents awaited'],[nf,'New files from clients',nf],[un,'Unread messages',un]].map(function(x){return '<div class="stat-card"><div class="stat-val '+(x[2]?'soon':'')+'">'+x[0]+'</div><div class="stat-label">'+x[1]+'</div></div>';}).join('')+'</div>'
+   +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"><select class="fc" style="width:260px;max-width:100%" aria-label="Company" onchange="CP.co=this.value;cpDraw()"><option value="">All companies</option>'+COMPANIES.map(function(c){return '<option value="'+c.id+'"'+(c.id===CP.co?' selected':'')+'>'+esc(c.name)+'</option>';}).join('')+'</select><span style="flex:1"></span><button class="btn btn-outline" onclick="cpAsk()">Ask for documents</button><button class="btn btn-outline" onclick="cpShare()">Share a file</button></div>'
+   +'<div class="dash-tabs">'+[['links','Links'],['requests','Document requests'],['files','Files'+(nf?' ('+nf+' new)':'')],['messages','Messages'+(un?' ('+un+' new)':'')]].map(function(t){return '<button class="dash-tab'+(t[0]===CP.tab?' active':'')+'" onclick="CP.tab=\''+t[0]+'\';cpDraw()">'+t[1]+'</button>';}).join('')+'</div><div id="cp-body"></div>';
+  var el=document.getElementById('cp-body'),empty=function(t,s,b){return '<div class="card"><div class="empty-state"><div class="empty-title">'+t+'</div><div class="empty-sub" style="margin-bottom:16px">'+s+'</div>'+(b||'')+'</div></div>';},sm=function(t){return '<div style="font-size:13px;color:var(--text3)">'+t+'</div>';};
+  if(CP.tab==='links')el.innerHTML=!L.length?empty('No client links yet','A link gives a client a private page with their filings, documents and messages.',d.can_manage?'<button class="btn btn-primary" onclick="openPortalNewLink()">Create a link</button>':''):'<div class="table-wrap"><table><thead><tr><th>Company</th><th>For</th><th>Shows</th><th>Last opened</th><th>Works until</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+L.map(function(l){var on=l.status==='active';
+    return '<tr><td>'+esc(l.company_name)+'</td><td>'+esc(l.client_name||'Not named')+(l.email?sm(esc(l.email)):'')+'</td><td style="min-width:190px">'+l.sections.length+(l.sections.length===1?' section':' sections')+sm(l.sections.map(function(s){return esc(d.section_names[s]);}).join(', '))+'</td><td>'+(l.last_accessed?fd(l.last_accessed):'Never')+sm((l.view_count||0)+(l.view_count===1?' visit':' visits'))+'</td><td>'+(l.expires_at?fd(l.expires_at):'<span class="late">No end date</span>')+'</td><td>'+badge(l.status==='off'?'switched off':l.status)+sm(l.has_password?'Password set':'No password')+(l.old&&on?'<div class="late" style="font-size:13px">Old link, replace it</div>':'')+'</td>'
+     +'<td><div class="td-actions">'+(d.can_manage?(on?'<button class="btn btn-xs btn-outline" onclick="cpCopy(\''+l.id+'\')">Copy link</button><button class="btn btn-xs btn-outline" onclick="cpMail(\''+l.id+'\')">Email</button>':'')+'<button class="btn btn-xs btn-ghost" onclick="cpLink(\''+l.id+'\')">Edit</button><button class="btn btn-xs btn-ghost" onclick="cpLog(\''+l.id+'\')">Activity</button><button class="btn btn-xs btn-ghost" onclick="cpOn(\''+l.id+'\','+(l.active?0:1)+')">'+(l.active?'Switch off':'Switch on')+'</button>':'')+'</div></td></tr>';}).join('')+'</tbody></table></div>';
+  if(CP.tab==='requests')el.innerHTML=!R.length?empty('No document requests','List what you need and the client uploads it on their page.','<button class="btn btn-primary" onclick="cpAsk()">Ask for documents</button>'):'<div class="table-wrap"><table><thead><tr><th>Company</th><th>Document</th><th>Needed by</th><th>Files received</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+R.map(function(r){var fs=d.files.filter(function(x){return x.request_id===r.id;}),late=r.status==='open'&&r.due_date&&String(r.due_date).slice(0,10)<localDay();
+    return '<tr><td>'+esc(r.company_name)+'</td><td style="min-width:200px"><b>'+esc(r.title)+'</b>'+(r.note?sm(esc(r.note)):'')+(r.reply&&r.status==='open'?sm('Sent back: '+esc(r.reply)):'')+'</td><td class="'+(late?'late':'')+'">'+(r.due_date?fd(r.due_date):'—')+'</td><td style="min-width:170px">'+(fs.map(cpFile).join('')||'—')+'</td><td>'+badge({open:'awaited',received:'to check',done:'complete'}[r.status])+'</td><td><div class="td-actions">'+(r.status==='received'?'<button class="btn btn-xs btn-outline" onclick="cpReq(\''+r.id+'\',\'done\')">Accept</button><button class="btn btn-xs btn-ghost" onclick="cpBack(\''+r.id+'\')">Ask again</button>':r.status==='open'?'<button class="btn btn-xs btn-ghost" onclick="cpReq(\''+r.id+'\',\'done\')">Mark complete</button>':'<button class="btn btn-xs btn-ghost" onclick="cpReq(\''+r.id+'\',\'open\')">Reopen</button>')+'<button class="btn btn-xs btn-ghost" onclick="cpReqDel(\''+r.id+'\')">Delete</button></div></td></tr>';}).join('')+'</tbody></table></div>';
+  if(CP.tab==='files')el.innerHTML=!F.length?empty('No files yet','Files you share, and files that clients send, appear here.','<button class="btn btn-primary" onclick="cpShare()">Share a file</button>'):'<div class="table-wrap"><table><thead><tr><th>Company</th><th>File</th><th>Direction</th><th>By</th><th>Date</th><th>Actions</th></tr></thead><tbody>'+F.map(function(x){var inn=x.direction==='from_client';return '<tr><td>'+esc(x.company_name)+'</td><td style="min-width:200px"><b>'+esc(x.title)+'</b>'+sm(esc(x.original_name))+'</td><td>'+badge(inn?(x.seen?'from client':'new from client'):'shared')+'</td><td>'+esc(x.by_name||'—')+'</td><td>'+fd(x.created_at)+'</td><td><div class="td-actions"><button class="btn btn-xs btn-outline" onclick="cpGet(\''+x.id+'\')">Download</button>'+(inn&&!d.can_manage?'':'<button class="btn btn-xs btn-ghost" onclick="cpFileDel(\''+x.id+'\','+inn+')">'+(inn?'Delete':'Stop sharing')+'</button>')+'</div></td></tr>';}).join('')+'</tbody></table></div>';
+  if(CP.tab==='messages'){var g={};M.forEach(function(m){(g[m.link_id]=g[m.link_id]||[]).push(m);});var ks=Object.keys(g).sort(function(a,b){return g[a][g[a].length-1].created_at<g[b][g[b].length-1].created_at?1:-1;});
+    el.innerHTML=!ks.length?empty('No messages yet','When a client writes from their page, the conversation appears here.'):ks.map(function(k){var a=g[k],n=a.filter(function(m){return m.sender==='client'&&!m.seen;}).length;return '<section class="card" style="margin-bottom:16px"><div class="card-header"><div class="card-title">'+esc(a[0].company_name)+(a[0].client_name?', '+esc(a[0].client_name):'')+'</div>'+(n?badge('new'):'')+'</div>'+a.slice(-12).map(function(m){return '<div style="padding:10px 18px;border-top:1px solid var(--border);white-space:pre-line"><b>'+esc(m.sender==='client'?(m.author||'Client'):(m.author||'Your firm'))+'</b>'+sm(new Date(m.created_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}))+esc(m.body)+'</div>';}).join('')+'<div style="padding:12px 18px;border-top:1px solid var(--border)"><textarea class="fc" rows="2" id="cp-m-'+k+'" aria-label="Your answer" placeholder="Write an answer"></textarea><div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-primary btn-sm" onclick="cpReply(\''+k+'\',this)">Send answer</button>'+(n?'<button class="btn btn-ghost btn-sm" onclick="cpReply(\''+k+'\',this,1)">Mark as read</button>':'')+'</div></div></section>';}).join('');}
+}
+function cpFile(x){return '<div><a href="#" style="color:var(--accent)" onclick="cpGet(\''+x.id+'\');return false">'+esc(x.original_name)+'</a></div>';}
+async function cpGet(id){var x=CP.d.files.find(function(f){return f.id===id;});try{await fetchAndDownload('/api/portal/files/'+id,'GET',null,x.original_name);if(!x.seen){x.seen=1;cpDraw();cpBadge();}}catch(e){toast(e.message,'err');}}
+async function cpDo(p,m,b,msg){var r=await api(p,{method:m,body:b||undefined});if(r){if(msg)toast(msg,'ok');closeModal();await loadClientPortalPage();}return r;}
+function cpCo(sel){return '<div class="fg"><label class="fl" for="cp-co">Company <span class="req">*</span></label><select class="fc" id="cp-co">'+coOptions(sel||CP.co,'Select company')+'</select></div>';}
+function openPortalNewLink(coId){cpLink(null,typeof coId==='string'?coId:'');}
+function cpLink(id,coId){var l=id?CP.d.links.find(function(x){return x.id===id;}):{sections:CP_SETS.client},N=CP.d.section_names;
+  openModal(id?'Edit link':'Create a client link',(id?'<p style="margin-bottom:12px"><b>'+esc(l.company_name)+'</b></p>':cpCo(coId))+'<div class="fg2">'+field('Name of the person','cp-n','maxlength="120" value="'+esc(l.client_name||'')+'"')+field('Email','cp-e','type="email" value="'+esc(l.email||'')+'"')+'</div>'
+   +'<div class="fg"><label class="fl" for="cp-set">What this person can see</label><select class="fc" id="cp-set" onchange="cpSet(this.value)"><option value="">Chosen below</option><option value="client"'+(id?'':' selected')+'>Client</option><option value="auditor">Auditor</option><option value="docs">Documents only</option></select></div><div class="g2" style="gap:2px 14px;margin:-4px 0 14px">'+CP.d.section_list.map(function(x){var k=x[0];return '<label class="ar-ck"><input type="checkbox" data-sec="'+k+'"'+(l.sections.includes(k)?' checked':'')+'> '+esc(N[k])+'</label>';}).join('')+'</div>'
+   +'<div class="fg2"><div class="fg"><label class="fl" for="cp-x">Works for</label><select class="fc" id="cp-x">'+(id?'<option value="">No change'+(l.expires_at?' ('+fd(l.expires_at)+')':'')+'</option>':'')+[[7,'7 days'],[30,'30 days'],[90,'90 days'],[365,'1 year']].map(function(x){return '<option value="'+x[0]+'"'+(!id&&x[0]===90?' selected':'')+'>'+x[1]+(id?' from today':'')+'</option>';}).join('')+'</select></div>'+field(l.has_password?'New password (optional)':'Password (recommended)','cp-p','type="text" autocomplete="off" minlength="8" placeholder="'+(l.has_password?'Leave empty to keep the old one':'At least 8 characters')+'"')+'</div>'
+   +(l.has_password?'<label class="ar-ck"><input type="checkbox" id="cp-np"> Remove the password</label>':'<p style="font-size:13px;color:var(--text3)">Tell the client the password by phone or message. It is not put in the email.</p>')+(id?'<label class="ar-ck"><input type="checkbox" id="cp-new"> Give it a new address (the old link stops working)</label>':''),
+   '<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="cpSave('+(id?"'"+id+"'":'null')+',this)">'+(id?'Save link':'Create link')+'</button>','lg');}
+function cpSet(v){if(CP_SETS[v])document.querySelectorAll('[data-sec]').forEach(function(x){x.checked=CP_SETS[v].includes(x.dataset.sec);});}
+async function cpSave(id,btn){var b={client_name:val('cp-n'),email:val('cp-e'),sections:[...document.querySelectorAll('[data-sec]:checked')].map(function(x){return x.dataset.sec;}),password:val('cp-p')};if(val('cp-x'))b.expires_days=val('cp-x');if(!id)b.company_id=val('cp-co');if(id&&val('cp-np')&&!b.password)b.no_password=true;if(id&&val('cp-new'))b.new_address=true;
+  busy(btn,true);var r=await api('/api/portal/links'+(id?'/'+id:''),{method:id?'PUT':'POST',body:b});busy(btn,false);if(!r)return;await loadClientPortalPage();CP.tab='links';if(PAGE==='client-portal')cpDraw();if(id&&!b.new_address){closeModal();return toast('Link saved','ok');}
+  openModal('The link is ready','<p style="margin-bottom:10px;color:var(--text2)">Anyone with this link'+(b.password?' and the password':'')+' can open the page, so send it only to the client.</p><div style="display:flex;gap:8px"><input class="fc" id="cp-url" aria-label="Link" readonly value="'+esc(r.url)+'"><button class="btn btn-outline" onclick="cpClip(val(\'cp-url\'))">Copy</button></div>','<button class="btn btn-outline" onclick="closeModal()">Close</button><a class="btn btn-outline" style="text-decoration:none" target="_blank" rel="noopener" href="'+esc(r.url)+'">Open the page</a>'+(CP.d.mail?'<button class="btn btn-primary" onclick="cpMail(\''+(id||r.id)+'\')">Email it</button>':''));}
+function cpClip(t){navigator.clipboard.writeText(t).then(function(){toast('Link copied','ok');},function(){toast('Could not copy. Select the link and press Ctrl+C','err');});}
+function cpCopy(id){cpClip(CP.d.links.find(function(l){return l.id===id;}).url);}
+function cpMail(id){var l=CP.d.links.find(function(x){return x.id===id;}),n=CP.d.requests.filter(function(r){return r.company_id===l.company_id&&r.status==='open';}).length;openModal('Email the link',field('Send to','cp-to','type="email" value="'+esc(l.email||'')+'"',1)+'<p style="font-size:13.5px;color:var(--text3)">'+(n&&l.sections.includes('requests')?'The email also lists the '+n+(n===1?' document':' documents')+' still needed. ':'')+(l.has_password?'Give the password separately.':'')+(CP.d.mail?'':'<span class="late">Connect a mailbox in Settings first.</span>')+'</p>','<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="sendMail(\'/api/portal/links/'+id+'/email\',\'cp-to\',this,loadClientPortalPage)">Send email</button>');}
+function cpOn(id,on){if(on||confirm('Switch off this link? The client can no longer open the page.'))cpDo('/api/portal/links/'+id,'PUT',{active:on},on?'Link switched on':'Link switched off');}
+async function cpLog(id){var a=await api('/api/portal/links/'+id+'/activity');if(!a)return;openModal('Activity',a.length?'<div class="table-wrap"><table style="min-width:0"><thead><tr><th>When</th><th>What</th><th>From</th></tr></thead><tbody>'+a.map(function(x){return '<tr><td>'+new Date(x.created_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})+'</td><td>'+esc(x.action)+'</td><td>'+esc(x.ip||'')+'</td></tr>';}).join('')+'</tbody></table></div>':'<p style="color:var(--text3)">This link has not been opened yet.</p>','<button class="btn btn-outline" onclick="closeModal()">Close</button>','lg');}
+function cpAsk(){openModal('Ask for documents',cpCo()+'<div class="fg"><label class="fl" for="cp-l">Start from a list</label><select class="fc" id="cp-l" onchange="var x=CP_LISTS[this.value];if(x)document.getElementById(\'cp-i\').value=x[1].join(\'\\n\')"><option value="">Write my own</option>'+CP_LISTS.map(function(x,i){return '<option value="'+i+'">'+x[0]+'</option>';}).join('')+'</select></div><div class="fg"><label class="fl" for="cp-i">Documents, one on each line <span class="req">*</span></label><textarea class="fc" id="cp-i" rows="6"></textarea></div><div class="fg2">'+field('Needed by','cp-d','type="date" min="'+localDay()+'"')+field('Note to the client','cp-o','maxlength="500"')+'</div>','<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="cpAskSave(this)">Add requests</button>','lg');}
+async function cpAskSave(btn){var co=val('cp-co');busy(btn,true);var r=await api('/api/portal/requests',{method:'POST',body:{company_id:co,items:document.getElementById('cp-i').value.split('\n'),due_date:val('cp-d'),note:val('cp-o')}});busy(btn,false);if(!r)return;closeModal();CP.tab='requests';await loadClientPortalPage();var l=CP.d.links.find(function(x){return x.company_id===co&&x.status==='active'&&x.sections.includes('requests');});if(l&&CP.d.can_manage&&CP.d.mail)cpMail(l.id);else toast(l?r.n+' requests added. The client sees them on their page':r.n+' requests added. Create a link so that the client can see them','ok');}
+function cpReq(id,s,reply){cpDo('/api/portal/requests/'+id,'PUT',{status:s,reply:reply||''},s==='done'?'Marked as complete':'Sent back to the client');}
+function cpBack(id){openModal('Ask again',field('What is wrong with the file?','cp-why','maxlength="300" placeholder="For example, the last page is missing"',1),'<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="val(\'cp-why\')?cpReq(\''+id+'\',\'open\',val(\'cp-why\')):toast(\'Enter a reason\',\'err\')">Ask again</button>');}
+function cpReqDel(id){if(confirm('Delete this request? Files already received are kept.'))cpDo('/api/portal/requests/'+id,'DELETE',null,'Request deleted');}
+function cpFileDel(id,inn){if(confirm(inn?'Delete this file from the client? It cannot be recovered.':'Stop sharing this file? It is removed from the client page.'))cpDo('/api/portal/files/'+id,'DELETE',null,inn?'File deleted':'File is no longer shared');}
+function cpShare(){openModal('Share a file',cpCo()+field('Title','cp-t','maxlength="160" placeholder="For example, Signed Directors\' Report 2025-26"')+field('File','cp-f','type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.csv,.zip"',1)+'<p style="font-size:13px;color:var(--text3)">Everyone with a link to this company that shows shared documents can download it.</p>','<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="cpShareSave(this)">Share file</button>');}
+async function cpShareSave(btn){var f=document.getElementById('cp-f').files[0];if(!val('cp-co'))return toast('Choose a company','err');if(!f)return toast('Choose a file','err');var m=new FormData();m.append('company_id',val('cp-co'));m.append('title',val('cp-t'));m.append('file',f);busy(btn,true,'Sharing…');var r=await apiForm('/api/portal/files',m);busy(btn,false);if(r){toast('File shared','ok');closeModal();CP.tab='files';loadClientPortalPage();}}
+async function cpReply(k,btn,read){var b=read?'':val('cp-m-'+k);if(!read&&!b)return toast('Write an answer first','err');busy(btn,true);var r=await api('/api/portal/messages/'+k,{method:'POST',body:{body:b}});busy(btn,false);if(r){if(!read)toast(r.mailed?'Answer sent. The client was told by email':'Answer sent. The client sees it on their page','ok');loadClientPortalPage();}}
+async function openClientPortalModal(coId){if(!CP.d)await loadClientPortalPage();openPortalNewLink(coId);}
+(function(){var o=startApp;startApp=async function(){CP.d=null;CP.co='';await o();cpBadge();};})();
 </script>
 </body>
 </html>
