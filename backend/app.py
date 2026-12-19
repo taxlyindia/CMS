@@ -9733,3 +9733,5 @@ def word_template_placeholders(tid):
 
 # Billing, reminders, reports and the other tools in practice.py
 practice.register(app, ATTACH_DIR, ATTACH_ALLOWED, ATTACH_MAX_MB)
+import annual
+annual.register(app)          # yearly reports in Word

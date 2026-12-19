@@ -2104,6 +2104,13 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
 @media(min-width:901px){.lp-features-grid{grid-template-columns:repeat(3,1fr)!important}}
 .num{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap} .grp td{background:var(--bg3)!important} .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} #page-billing tbody input[type=checkbox]{width:17px;height:17px}
 #page-billing td:first-child{min-width:0} #bill-body table td .btn-xs{white-space:nowrap} #practice-settings .card{margin:0}
+#ar-bar{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:14px 18px;margin-bottom:18px}
+.ar-grid{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px;align-items:start} .ar-side{position:sticky;top:0} .ar-fin{width:100%;min-width:0} .ar-fin th,.ar-fin td{padding:5px 8px;border-bottom:1px solid var(--border)} .ar-fin td:first-child,.ar-fin th:first-child{padding-left:0} .ar-fin input{width:100%}
+.ar-rec{padding:13px 18px;border-top:1px solid var(--border);color:var(--text2);line-height:1.6} .ar-rec:first-child{border-top:0} .ar-rh{display:flex;gap:8px;align-items:center;margin-bottom:2px} .ar-rh b{color:var(--text)} .ar-rh>span:nth-child(2){color:var(--text3);font-size:13px} .ar-rec ul{margin:0;padding:0;list-style:none}
+.ar-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center} .ar-ck{display:flex;gap:9px;align-items:center;padding:4px 0} .ar-more summary{cursor:pointer;font-weight:600;padding:6px 0}
+.ar-dl{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 18px;border-top:1px solid var(--border)} .ar-dl:first-child{border-top:0} .ar-dl small{display:block;color:var(--text3);font-size:13px} .ar-c{padding:10px 18px;border-top:1px solid var(--border);font-size:14px} .ar-c:first-child{border-top:0} .ar-c small{display:block;color:var(--orange);font-weight:600;font-size:13px}
+@media(max-width:1100px){.ar-grid{grid-template-columns:minmax(0,1fr)} .ar-side{position:static}} @media(max-width:768px){.ar-fin td:first-child{min-width:84px!important} .ar-fin input{padding:6px 7px!important;font-size:15px!important} .ar-fin th,.ar-fin td{padding:5px 4px}}
+.ar-fin input::-webkit-inner-spin-button,.ar-fin input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0} .ar-fin input{-moz-appearance:textfield;appearance:textfield}
 </style>
 </head>
 <body>
@@ -2715,6 +2722,7 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
         <div class="nav-group-items" style="padding:0 6px 4px">
           <div class="nav-item" data-page="registers"  data-tip="Registers">      <span class="nav-icon">📚</span><span class="nav-label">Registers</span></div>
           <div class="nav-item" data-page="documents"  data-tip="Documents">      <span class="nav-icon">📄</span><span class="nav-label">Documents</span></div>
+          <div class="nav-item" data-page="annual" data-tip="Annual Reports"><span class="nav-icon">📚</span><span class="nav-label">Annual Reports</span></div>
           <div class="nav-item" data-page="templates"  data-tip="Document Templates">  <span class="nav-icon">🗂️</span><span class="nav-label">Document Templates</span></div>
         </div>
       </div>
@@ -3518,6 +3526,7 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
 
     <!-- ── SETTINGS ── -->
     <!-- ══ MCA FORM TRACKER ══════════════════════════════════════════ -->
+    <div class="page" id="page-annual"><div class="card" id="ar-bar"></div><div id="ar-body"></div></div>
     <div class="page" id="page-billing">
       <div class="stats-grid" id="bill-sum" style="display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:20px"></div>
       <div class="dash-tabs"><button class="dash-tab active" data-t="unbilled" onclick="billTab('unbilled')">To be billed</button><button class="dash-tab" data-t="invoices" onclick="billTab('invoices')">Invoices</button></div>
@@ -4372,6 +4381,7 @@ const PAGE_META = {
   documents:   { title:'Document Drafting', sub:'Prepare resolutions, notices and reports from saved records', cta:'AI draft' },
   templates:   { title:'Document Templates', sub:'Standard formats for use with any company', cta:null },
   users:       { title:'Users', sub:'Team members, roles and permissions', cta:'+ New user' },
+  annual: { title:'Annual Reports', sub:'Directors\' report, audit report, AGM notice and lists, in Word', cta:null },
   billing: { title:'Billing', sub:'Fees, invoices and payments', cta:'+ Add fee' },
   enquiries: { title:'Enquiries', sub:'Messages from your website', cta:null },
   'mca-filings':        { title:'MCA Filings', sub:'Form status and service request numbers', cta:null },
@@ -4849,7 +4859,7 @@ function navigateTo(page) {
   // Scroll content area to top on page change
   var _ct = document.querySelector('.content'); if (_ct) _ct.scrollTop = 0;
   ({ dashboard: loadDashboard, companies: loadCompanies, directors: loadDirectors, 'mca-filings': loadMcaFilings, 'recurring-templates': loadRecurringTemplates, 'audit-log': loadAuditLog,
-     billing: loadBilling, enquiries: loadEnquiries,
+     annual: loadAnnual, billing: loadBilling, enquiries: loadEnquiries,
      'dir-kyc': loadDirKYC,
      auditors: loadAuditors, shareholders: loadShareholders, dsc: loadDSC,
      meetings: loadMeetings, alerts: loadAlerts, tasks: loadTasks,
@@ -15359,6 +15369,92 @@ async function sendReminders(k,n,btn){if(!confirm('Send '+n+(k==='client'?' clie
 })();
 (function(){var o=startApp;startApp=async function(){FIRM=null;await o();var n=document.getElementById('nav-enquiries');if(n)n.style.display='none';if(ME&&ME.role==='superadmin'&&!ME.is_platform_admin&&ME.tenant_id==='default-tenant-001'&&n)n.style.display='';};
   var i=initSettingsPage;initSettingsPage=function(){i();loadPracticeSettings();};})();
+</script>
+<!-- annual reports -->
+<script>
+/* ══ Annual reports: pick a company, records fill in by themselves, type only the rest ══ */
+var AR={cid:'',fy:'',d:null,checks:[],auto:{},custom:[],dirty:false,open:{}};
+var AR_REP=[['director',"Directors' Report"],['audit','Audit Report'],['notice','Notice of AGM'],['shareholders','List of Shareholders'],['directors','List of Directors']];
+function arYears(){var n=new Date(),y=n.getMonth()>=3?n.getFullYear():n.getFullYear()-1;return [1,2,3,0].map(function(k){return (y-k)+'-'+String(y-k+1).slice(-2);});}
+async function loadAnnual(){
+  if(!COMPANIES||!COMPANIES.length)COMPANIES=await api('/api/companies')||[];
+  if(!AR.cid&&typeof PB!=='undefined'&&PB.company_id)AR.cid=PB.company_id; if(!AR.fy)AR.fy=arYears()[0];
+  document.getElementById('ar-bar').innerHTML='<div class="fg" style="margin:0;flex:2;min-width:240px"><label class="fl" for="ar-co">Company</label><select class="fc" id="ar-co" onchange="arPick()"><option value="">Select company</option>'+COMPANIES.map(function(c){return '<option value="'+c.id+'"'+(c.id===AR.cid?' selected':'')+'>'+esc(c.name)+'</option>';}).join('')+'</select></div>'
+    +'<div class="fg" style="margin:0;width:150px"><label class="fl" for="ar-fy">Financial year</label><select class="fc" id="ar-fy" onchange="arPick()">'+arYears().map(function(f){return '<option'+(f===AR.fy?' selected':'')+'>'+f+'</option>';}).join('')+'</select></div>'
+    +'<button class="btn btn-outline" onclick="document.getElementById(\'ar-xl\').click()">Fill from Excel</button><input type="file" id="ar-xl" accept=".xlsm,.xlsx" hidden onchange="arImport(this)">';
+  arFetch();
+}
+function arPick(){if(AR.dirty&&!confirm('Leave without saving the details you typed?')){document.getElementById('ar-co').value=AR.cid;document.getElementById('ar-fy').value=AR.fy;return;}AR.cid=val('ar-co');AR.fy=val('ar-fy');arFetch();}
+async function arFetch(){
+  var el=document.getElementById('ar-body');AR.dirty=false;AR.open={};
+  if(!AR.cid){el.innerHTML='<div class="card"><div class="empty-state"><div class="empty-title">Select a company</div><div class="empty-sub">Its directors, shareholders, auditor and meetings are filled in from your records.</div></div></div>';return;}
+  var r=await api('/api/annual-reports?company_id='+AR.cid+'&fy='+AR.fy); if(!r)return; Object.assign(AR,{d:r.data,checks:r.checks,auto:r.auto,custom:r.custom,co:r.company,saved:r.saved_at}); arDraw();
+}
+function arDraw(){
+  var d=AR.d,c=AR.co,y=+AR.fy.slice(0,4),o=function(k){return (d.own||[]).includes(k);},nv=function(n){return n||n===0&&AR.saved?n:'';};
+  var fin=function(k,t){return '<tr><td style="min-width:150px">'+t+'</td>'+['cy','py'].map(function(w){return '<td><input class="fc num" aria-label="'+t+(w==='cy'?', this year':', previous year')+'" type="number" step="0.01" data-f="'+w+'.'+k+'" value="'+(nv((d[w]||{})[k])||(d[w]||{})[k]||'')+'"></td>';}).join('')+'</tr>';},calc=function(k,t){return '<tr><td><b>'+t+'</b></td><td class="num"><b id="ar-cy-'+k+'"></b></td><td class="num"><b id="ar-py-'+k+'"></b></td></tr>';};
+  var dir=function(id,cur,none){return '<select class="fc" id="'+id+'">'+(none?'<option value="-">No second director</option>':'')+d.directors.map(function(x){var k=x.din||x.name;return '<option value="'+esc(k)+'"'+(k===cur?' selected':'')+'>'+esc(x.name)+'</option>';}).join('')+'</select>';};
+  var sec=function(k,t,n,body,page,miss){return '<div class="ar-rec"><div class="ar-rh"><b>'+t+'</b><span>'+(o(k)?'Changed for this report only':n)+'</span><span style="margin-left:auto;display:flex;gap:4px">'+(AR.open[k]?'':'<button class="btn btn-xs btn-ghost" onclick="arOwn(\''+k+'\')">Change here</button>')+(o(k)?'<button class="btn btn-xs btn-ghost" onclick="arReset(\''+k+'\')">Use records</button>':'<button class="btn btn-xs btn-ghost" onclick="navigateTo(\''+page+'\')">Open records</button>')+'</span></div><div id="ar-s-'+k+'">'+(AR.open[k]?arEdit(k):body||'<span class="late">'+miss+'</span>')+'</div></div>';};
+  var li=function(a){return a.length?'<ul>'+a.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul>':'';},au=d.auditor;
+  document.getElementById('ar-body').innerHTML='<div class="ar-grid"><div>'
+  +'<section class="card"><div class="card-header"><div class="card-title">Please fill in</div></div><div class="card-body">'
+  +'<div class="sec" style="font-size:15px">Financial results (₹)</div><table class="ar-fin"><thead><tr><th></th><th class="num">FY '+AR.fy+'</th><th class="num">FY '+(y-1)+'-'+String(y).slice(-2)+'</th></tr></thead><tbody>'+fin('income','Total income')+fin('expenses','Total expenses')+calc('pbt','Profit before tax')+fin('current_tax','Current tax')+fin('deferred_tax','Deferred tax')+calc('pat','Profit after tax')+'</tbody></table>'
+  +'<div class="sec" style="font-size:15px;margin-top:20px">AGM and signing</div><div class="fg2">'+field('AGM number','ar-report_no','type="number" min="1" max="999" value="'+esc(d.report_no)+'"')+field('AGM date','ar-agm_date','type="date" value="'+esc(d.agm_date)+'"')+field('AGM time','ar-agm_time','type="time" value="'+esc(d.agm_time)+'"')+field('Signing date','ar-signing_date','type="date" value="'+esc(d.signing_date)+'"')+field('Place','ar-place','maxlength="80" value="'+esc(d.place)+'"')+field('UDIN of the Audit Report','ar-udin','maxlength="18" autocomplete="off" value="'+esc(au.udin)+'"')
+  +'<div class="fg"><label class="fl" for="ar-sign1">First signing director</label>'+dir('ar-sign1',d.sign1)+'</div><div class="fg"><label class="fl" for="ar-sign2">Second signing director</label>'+dir('ar-sign2',d.sign2,1)+'</div></div>'
+  +'<div class="fg"><label class="fl" for="ar-audit_trail">Audit trail records (for the Audit Report)</label><select class="fc" id="ar-audit_trail">'+[['','Choose'],['preserved','Preserved as the law requires'],['not_preserved','Not preserved'],['first','Not applicable (only for FY 2023-24)']].map(function(x){return '<option value="'+x[0]+'"'+(x[0]===d.audit_trail?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div>'
+  +'<details class="ar-more"><summary>Wording and disclosures</summary><div style="padding-top:12px"><label class="ar-ck"><input type="checkbox" id="ar-cash_flow"'+(d.cash_flow?' checked':'')+'> The financial statements include a cash flow statement</label><label class="ar-ck"><input type="checkbox" id="ar-maternity"'+(d.maternity?' checked':'')+'> The company has complied with the Maternity Benefit Act</label>'
+  +'<div style="margin:10px 0 4px;font-weight:550">Sexual harassment complaints in the year</div><div class="g3">'+field('Received','ar-posh_received','type="number" min="0" value="'+(d.posh_received||0)+'"')+field('Disposed of','ar-posh_disposed','type="number" min="0" value="'+(d.posh_disposed||0)+'"')+field('Pending over 90 days','ar-posh_pending','type="number" min="0" value="'+(d.posh_pending||0)+'"')+'</div>'
+  +[['dividend','Dividend'],['director_change','Change in directors'],['annual_return','Annual return on the website']].map(function(x){return '<div class="fg"><label class="fl" for="ar-'+x[0]+'">'+x[1]+'</label><textarea class="fc" rows="3" id="ar-'+x[0]+'" placeholder="'+esc(AR.auto[x[0]])+'">'+esc(d[x[0]])+'</textarea></div>';}).join('')+'<p style="font-size:13px;color:var(--text3)">Leave these empty to use the wording shown in grey.</p></div></details>'
+  +'</div></section>'
+  +'<section class="card" style="margin-top:18px"><div class="card-header"><div class="card-title">From your records</div></div><div>'
+  +'<div class="ar-rec"><div class="ar-rh"><b>Company</b><span style="margin-left:auto"><button class="btn btn-xs btn-ghost" onclick="openCoModal(\''+AR.cid+'\')">Edit company</button></span></div>'+esc(c.name)+', CIN '+esc(c.cin||'not recorded')+'<br>'+esc(c.registered_office||'No registered office recorded')+'<br>'+esc(c.email||'No email recorded')+'</div>'
+  +sec('directors','Directors',d.directors.length,li(d.directors.map(function(x){return esc(x.name)+(x.din?', DIN '+esc(x.din):'');})),'directors','No directors recorded')
+  +sec('shareholders','Shareholders',d.shareholders.length,li(d.shareholders.map(function(x){return esc(x.name)+', '+Number(x.shares).toLocaleString('en-IN')+' shares of '+rs(x.face_value);})),'shareholders','No shareholders recorded')
+  +sec('board_meetings','Board meetings held in the year',d.board_meetings.length,d.board_meetings.map(fd).join(', '),'meetings','No meetings marked as held in this year')
+  +sec('auditor','Auditor','',au.firm||au.partner?esc(au.firm||'Firm name missing')+', FRN '+esc(au.frn||'missing')+'<br>'+esc(au.partner||'Partner missing')+', membership number '+esc(au.mrn||'missing')+'<br>'+(au.until?'Holds office until '+esc(au.until):'End of term missing'):'','auditors','No auditor recorded')
+  +'</div></section></div>'
+  +'<aside class="ar-side"><section class="card"><div class="card-header"><div class="card-title">Word reports</div></div><div>'+AR_REP.map(function(x){return '<div class="ar-dl"><span>'+x[1]+'<small id="ar-n-'+x[0]+'"></small></span><button class="btn btn-sm btn-outline" aria-label="Download '+esc(x[1])+'" onclick="arGet(\''+x[0]+'\',this)">Word</button></div>';}).join('')+'<div style="padding:14px 18px;display:grid;gap:8px;border-top:1px solid var(--border)"><button class="btn btn-primary" style="justify-content:center" onclick="arGet(\'all\',this)">Download all five</button><button class="btn btn-outline" style="justify-content:center" onclick="arSave(this)">Save details</button>'+(ME&&ME.role!=='staff'?'<button class="btn btn-ghost" style="justify-content:center" onclick="arTemplates()">Change templates</button>':'')+'</div></div></section>'
+  +'<section class="card" style="margin-top:18px"><div class="card-header"><div class="card-title">Check before signing</div></div><div id="ar-checks"></div></section></aside></div>';
+  var b=document.getElementById('ar-body');b.oninput=function(){AR.dirty=true;arSum();};arSum();arChecks();
+}
+function arChecks(){var n={director:"Directors' Report",audit:'Audit Report',notice:'Notice of AGM',shareholders:'List of Shareholders',directors:'List of Directors',all:'All reports'};
+  document.getElementById('ar-checks').innerHTML=AR.checks.length?AR.checks.map(function(x){return '<div class="ar-c"><small>'+n[x.for]+'</small>'+esc(x.text)+'</div>';}).join(''):'<div style="padding:16px 18px;color:var(--green)">No open points found.</div>';
+  AR_REP.forEach(function(x){var k=AR.checks.filter(function(c){return c.for===x[0]||c.for==='all';}).length;document.getElementById('ar-n-'+x[0]).textContent=k?k+(k===1?' point to check':' points to check'):(AR.custom.includes(x[0])?'Your own template':'');});}
+function arSum(){['cy','py'].forEach(function(w){var g=function(k){return +document.querySelector('[data-f="'+w+'.'+k+'"]').value||0;},p=g('income')-g('expenses'),a=p-g('current_tax')-g('deferred_tax');[['pbt',p],['pat',a]].forEach(function(x){var e=document.getElementById('ar-'+w+'-'+x[0]);e.textContent=x[1]<0?'('+rs(-x[1])+')':rs(x[1]);e.className=x[1]<0?'late':'';});});}
+/* sections changed for one report only */
+function arEdit(k){var d=AR.d,x=function(a,n){return '<button class="btn btn-xs btn-ghost" aria-label="Remove row" onclick="this.closest(\'.ar-row\').remove();AR.dirty=true">Remove</button>';},i=function(f,v,ph,w,t){return '<input class="fc" data-k="'+f+'" aria-label="'+ph+'" placeholder="'+ph+'" style="'+(w||'flex:1;min-width:120px')+'" type="'+(t||'text')+'" value="'+esc(v==null?'':v)+'">';};
+  var R={directors:function(r){return i('name',r.name,'Name')+i('din',r.din,'DIN','width:110px')+i('address',r.address,'Address','flex:2;min-width:200px');},shareholders:function(r){return i('name',r.name,'Name')+i('folio',r.folio,'Folio','width:80px')+i('cls',r.cls,'Class','width:90px')+i('shares',r.shares,'Shares','width:110px','number')+i('face_value',r.face_value,'Face value','width:100px','number');},board_meetings:function(r){return i('d',r,'Date','width:170px','date');}};
+  if(k==='auditor'){var a=d.auditor;return '<div class="fg2" data-own="auditor" style="margin-top:8px">'+field('Firm name','ar-a-firm','value="'+esc(a.firm)+'"')+field('Firm registration number','ar-a-frn','value="'+esc(a.frn)+'"')+field('Signing partner','ar-a-partner','value="'+esc(a.partner)+'"')+field('Membership number','ar-a-mrn','value="'+esc(a.mrn)+'"')+field('Holds office until the AGM of (year)','ar-a-until','maxlength="4" value="'+esc(a.until)+'"')+'</div>';}
+  window['arRow_'+k]=function(r){return '<div class="ar-row">'+R[k](r)+x()+'</div>';};
+  return '<div data-own="'+k+'">'+d[k].map(window['arRow_'+k]).join('')+'</div><button class="btn btn-xs btn-outline" style="margin-top:8px" onclick="this.previousElementSibling.insertAdjacentHTML(\'beforeend\',arRow_'+k+'(\''+(k==='board_meetings'?'':'x')+'\'===\'x\'?{}:\'\'))">Add row</button>';}
+function arOwn(k){arRead();AR.open[k]=1;if(!AR.d.own.includes(k))AR.d.own.push(k);AR.dirty=true;arDraw();}
+async function arReset(k){arRead();AR.d.own=AR.d.own.filter(function(x){return x!==k;});delete AR.open[k];await arSave();}
+function arRead(){var d=AR.d;if(!d)return d;['cy','py'].forEach(function(w){d[w]=d[w]||{};['income','expenses','current_tax','deferred_tax'].forEach(function(k){d[w][k]=document.querySelector('[data-f="'+w+'.'+k+'"]').value||0;});});
+  ['report_no','agm_date','agm_time','signing_date','place','sign1','sign2','audit_trail','cash_flow','maternity','posh_received','posh_disposed','posh_pending','dividend','director_change','annual_return'].forEach(function(k){d[k]=val('ar-'+k);});d.auditor.udin=val('ar-udin').toUpperCase();
+  document.querySelectorAll('#ar-body [data-own]').forEach(function(b){var k=b.dataset.own;if(k==='auditor')['firm','frn','partner','mrn','until'].forEach(function(f){d.auditor[f]=val('ar-a-'+f);});else d[k]=[...b.querySelectorAll('.ar-row')].map(function(r){var o={};r.querySelectorAll('[data-k]').forEach(function(x){o[x.dataset.k]=x.value.trim();});return k==='board_meetings'?o.d:o;}).filter(function(o){return k==='board_meetings'?o:o.name;});});return d;}
+async function arSave(btn,quiet){arRead();busy(btn,true);var r=await api('/api/annual-reports',{method:'PUT',body:{company_id:AR.cid,fy:AR.fy,data:AR.d}});busy(btn,false);if(!r)return false;Object.assign(AR,{d:r.data,checks:r.checks,auto:r.auto,saved:1,dirty:false,open:{}});arDraw();if(!quiet)toast('Details saved','ok');return true;}
+async function arGet(k,btn){busy(btn,true,'Preparing…');if(await arSave(null,true)){try{var n=(AR_REP.find(function(x){return x[0]===k;})||[0,'Annual reports'])[1].replace("'",''),c=AR.co.name.replace(/[^\w -]/g,'').trim();await fetchAndDownload('/api/annual-reports/download?company_id='+AR.cid+'&fy='+AR.fy+'&report='+k,'GET',null,n+' - '+c+' - '+AR.fy+(k==='all'?'.zip':'.docx'));}catch(e){toast(e.message,'err');}}busy(btn,false);}
+/* Excel workbook */
+async function arImport(inp){var f=inp.files[0];if(!f)return;var fm=new FormData();fm.append('file',f);inp.value='';var r=await apiForm('/api/annual-reports/import',fm);if(!r)return;if(!r.fy)return toast('The workbook has no financial year','err');
+  if(!r.company_id){window._arx=r;var d=r.data;return openModal('Add '+r.company.name+'?','<p style="margin-bottom:12px">This company is not in TaxlyCMS yet. These records will be added from the workbook:</p><ul style="margin:0 0 12px 18px"><li>Company details, CIN '+esc(r.company.cin)+'</li><li>'+d.directors.length+' directors: '+d.directors.map(function(x){return esc(x.name);}).join(', ')+'</li><li>'+d.shareholders.length+' shareholders: '+d.shareholders.map(function(x){return esc(x.name);}).join(', ')+'</li>'+(d.auditor.partner?'<li>Auditor: '+esc(d.auditor.firm)+', '+esc(d.auditor.partner)+'</li>':'')+'</ul>','<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="arAddCo(this)">Add company and fill in</button>');}
+  arApply(r);}
+async function arAddCo(btn){var r=window._arx,d=r.data,paid=d.shareholders.reduce(function(s,x){return s+x.shares*x.face_value;},0);busy(btn,true,'Adding…');
+  var c=await api('/api/companies',{method:'POST',body:Object.assign({company_type:/private limited|pvt/i.test(r.company.name)?'Private Limited':/llp/i.test(r.company.name)?'LLP':'Public Limited',paid_up_capital:paid||null},r.company)});if(!c){busy(btn,false);return;}
+  var bad=0;for(var x of d.directors)if(!await api('/api/directors',{method:'POST',body:{company_id:c.id,name:x.name,din:x.din,address:x.address,designation:'Director'}}))bad++;
+  for(var s of d.shareholders)if(!await api('/api/shareholders',{method:'POST',body:{company_id:c.id,name:s.name,folio_no:s.folio,share_class:'Equity',shares_held:s.shares,face_value:s.face_value}}))bad++;
+  if(d.auditor.partner&&!await api('/api/auditors',{method:'POST',body:{company_id:c.id,name:d.auditor.partner,firm_name:d.auditor.firm,frn:d.auditor.frn,membership_no:d.auditor.mrn,end_date:/^20\d\d$/.test(d.auditor.until)?d.auditor.until+'-09-30':null}}))bad++;
+  if(bad)toast(bad+' records could not be added. Please check the company','err');busy(btn,false);closeModal();COMPANIES=await api('/api/companies')||COMPANIES;r.company_id=c.id;await arApply(r);}
+async function arApply(r){AR.cid=r.company_id;AR.fy=r.fy;var cur=await api('/api/annual-reports?company_id='+AR.cid+'&fy='+AR.fy);if(!cur)return;var d=cur.data,n=r.data,own=d.own||[];
+  ['cy','py'].forEach(function(k){d[k]=n[k];});['report_no','signing_date','place','agm_date','agm_time','phone'].forEach(function(k){if(n[k])d[k]=n[k];});if(n.auditor.udin)d.auditor.udin=n.auditor.udin;
+  ['directors','shareholders','board_meetings'].forEach(function(k){if(!d[k].length&&n[k].length){d[k]=n[k];own.push(k);}});if(!d.auditor.partner&&!d.auditor.firm){d.auditor=n.auditor;own.push('auditor');}
+  [['sign1',n.sign1],['sign2',n.sign2]].forEach(function(x){if(d.directors.some(function(q){return (q.din||q.name)===x[1];}))d[x[0]]=x[1];});d.own=own;
+  if(await api('/api/annual-reports',{method:'PUT',body:{company_id:AR.cid,fy:AR.fy,data:d}})){await loadAnnualKeep();toast('Filled in from Excel','ok');}}
+async function loadAnnualKeep(){AR.dirty=false;await loadAnnual();var f=document.getElementById('ar-fy');if(![...f.options].some(function(o){return o.value===AR.fy;})){f.add(new Option(AR.fy,AR.fy));}f.value=AR.fy;}
+/* templates */
+function arTemplates(){openModal('Word templates','<p style="margin-bottom:10px;color:var(--text2)">Download a template, change its wording in Word, and upload it again. Keep the names between &lt;&lt; and &gt;&gt; as they are. Save .doc files as .docx first.</p>'+AR_REP.map(function(x){var own=AR.custom.includes(x[0]);return '<div class="ar-dl" style="padding:10px 0"><span>'+x[1]+'<small>'+(own?'Your own template':'Standard template')+'</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn btn-xs btn-outline" onclick="arTplGet(\''+x[0]+'\')">Download</button><button class="btn btn-xs btn-outline" onclick="arTplUp(\''+x[0]+'\')">Upload</button>'+(own?'<button class="btn btn-xs btn-ghost" onclick="arTplDel(\''+x[0]+'\')">Use standard</button>':'')+'</span></div>';}).join(''),'<button class="btn btn-outline" onclick="closeModal()">Close</button>');}
+async function arTplGet(k){try{await fetchAndDownload('/api/annual-reports/templates/'+k,'GET',null,AR_REP.find(function(x){return x[0]===k;})[1].replace("'",'')+' template.docx');}catch(e){toast(e.message,'err');}}
+function arTplUp(k){var i=document.createElement('input');i.type='file';i.accept='.docx';i.onchange=async function(){if(!i.files[0])return;var f=new FormData();f.append('file',i.files[0]);var r=await apiForm('/api/annual-reports/templates/'+k,f);if(!r)return;if(!AR.custom.includes(k))AR.custom.push(k);arTemplates();arChecks();toast(r.unknown.length?'Uploaded, but these names are not known and stay empty: '+r.unknown.join(', '):'Template uploaded',r.unknown.length?'err':'ok');};i.click();}
+async function arTplDel(k){if(confirm('Go back to the standard template?')&&await api('/api/annual-reports/templates/'+k,{method:'DELETE'})){AR.custom=AR.custom.filter(function(x){return x!==k;});arTemplates();arChecks();toast('Standard template restored','ok');}}
 </script>
 </body>
 </html>
