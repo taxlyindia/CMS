@@ -668,7 +668,9 @@ def list_users():
     q = "SELECT id,name,email,role,is_active,created_at,last_login FROM users WHERE 1=1"
     params = []
     if g.tenant_id:
-        q += " AND (tenant_id=%s OR is_platform_admin=1)"; params.append(g.tenant_id)
+        q += " AND tenant_id=%s"; params.append(g.tenant_id)
+        if not g.user.get("is_platform_admin"):
+            q += " AND COALESCE(is_platform_admin,0)=0"   # the platform owner's account is not shown to firms
     if role_f:
         q += " AND role=%s"; params.append(role_f)
     if search:
