@@ -2102,6 +2102,8 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
 #landing-page *{text-transform:none!important} #landing-page [class*="label"],#landing-page [class*="badge"],#landing-page [class*="tier"],#landing-page label{letter-spacing:0!important;font-size:14px!important;font-weight:550} .lp-mockup-wrap [class*="label"]{font-size:11px!important}
 .lp-section-badge{display:none!important} #lp-contact .lp-section-title{margin-left:0;text-align:left} .lp-stat-num,.lp-stat-num span{background:none!important;-webkit-text-fill-color:currentColor!important;color:var(--ink)!important}
 @media(min-width:901px){.lp-features-grid{grid-template-columns:repeat(3,1fr)!important}}
+.num{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap} .grp td{background:var(--bg3)!important} .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} #page-billing tbody input[type=checkbox]{width:17px;height:17px}
+#page-billing td:first-child{min-width:0} #bill-body table td .btn-xs{white-space:nowrap} #practice-settings .card{margin:0}
 </style>
 </head>
 <body>
@@ -2429,6 +2431,7 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
           <select><option>Product Demo Request</option><option>Pricing Inquiry</option><option>Technical Support</option><option>Partnership</option><option>Other</option></select>
         </div>
         <div class="lp-form-group"><label>Message</label><textarea placeholder="Tell us about your requirements..."></textarea></div>
+        <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
         <button class="lp-price-btn lp-price-btn-solid" style="font-size:14px;padding:14px" onclick="submitContactForm(this)">Send enquiry</button>
       </div>
     </div>
@@ -2723,6 +2726,8 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
           <span class="nav-group-chevron">▾</span>
         </div>
         <div class="nav-group-items" style="padding:0 6px 4px">
+          <div class="nav-item" data-page="billing" data-tip="Billing"><span class="nav-icon">💰</span><span class="nav-label">Billing</span></div>
+          <div class="nav-item" data-page="enquiries" id="nav-enquiries" style="display:none" data-tip="Enquiries"><span class="nav-icon">💬</span><span class="nav-label">Enquiries</span></div>
           <div class="nav-item" data-page="users"               data-tip="Users">               <span class="nav-icon">👥</span><span class="nav-label">Users</span></div>
           <div class="nav-item" data-page="settings"            data-tip="Settings">            <span class="nav-icon">⚙️</span><span class="nav-label">Settings</span></div>
           <div class="nav-item" data-page="audit-log"           data-tip="Audit Trail">         <span class="nav-icon">📋</span><span class="nav-label">Audit Trail</span></div>
@@ -3513,6 +3518,12 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
 
     <!-- ── SETTINGS ── -->
     <!-- ══ MCA FORM TRACKER ══════════════════════════════════════════ -->
+    <div class="page" id="page-billing">
+      <div class="stats-grid" id="bill-sum" style="display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:20px"></div>
+      <div class="dash-tabs"><button class="dash-tab active" data-t="unbilled" onclick="billTab('unbilled')">To be billed</button><button class="dash-tab" data-t="invoices" onclick="billTab('invoices')">Invoices</button></div>
+      <div id="bill-body"><div class="loading"><div class="spin"></div></div></div>
+    </div>
+    <div class="page" id="page-enquiries"><div id="enq-body"><div class="loading"><div class="spin"></div></div></div></div>
     <div class="page" id="page-mca-filings">
       <div class="period-bar">
         <select id="mca-cid" class="fc" style="width:220px" onchange="loadMcaFilings()"></select>
@@ -3546,6 +3557,7 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
             <div class="fg"><label class="fl">SRN</label><input class="fc" id="mf-srn" placeholder="MGT7202456789"></div>
             <div class="fg"><label class="fl">Amount Paid (₹)</label><input class="fc" id="mf-amt" type="number" placeholder="0"></div>
             <div class="fg"><label class="fl">Challan No.</label><input class="fc" id="mf-challan" placeholder="Challan reference"></div>
+            <div class="fg" style="grid-column:1/-1"><label class="fl" for="mf-proof">Challan or acknowledgement</label><input class="fc" id="mf-proof" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"></div>
             <div class="fg" style="grid-column:1/-1"><label class="fl">Description</label><input class="fc" id="mf-desc" placeholder="Annual Return filing"></div>
             <div class="fg" style="grid-column:1/-1"><label class="fl">Notes</label><textarea class="fc" id="mf-notes" rows="2"></textarea></div>
           </div>
@@ -3618,6 +3630,7 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
     </div>
 
     <div class="page" id="page-settings">
+      <div class="g2" id="practice-settings" style="max-width:1180px;align-items:start;margin-bottom:18px"></div>
       <div class="g2" style="max-width:900px;align-items:start">
 
         <!-- Change Password -->
@@ -3637,13 +3650,6 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
           <button class="btn btn-xs btn-outline" onclick="revokeAllSessions()">Revoke All</button>
         </div>
         <div id="sessions-list" style="padding:4px 0"><div class="loading"><div class="spin"></div></div></div>
-        <div style="padding:10px 18px;border-top:1px solid var(--border);display:flex;align-items:center;gap:12px">
-          <div style="flex:1">
-            <div style="font-size:12px;font-weight:600">🔒 Secure httpOnly Cookie Mode</div>
-            <div style="font-size:11px;color:var(--text3)">Prevents XSS token theft. Re-login required to activate.</div>
-          </div>
-          <button class="btn btn-xs btn-outline" id="cookie-mode-btn" onclick="switchToCookieAuth()">Enable</button>
-        </div>
       </div>
 
       <!-- WhatsApp / SMS Alerts -->
@@ -3690,18 +3696,6 @@ th{white-space:nowrap} td{padding:11px 12px} th{padding:10px 12px} td:first-chil
             <div style="display:flex;gap:8px">
               <button class="btn btn-primary" id="s-2fa-enable-btn" onclick="setup2FA()" style="display:none">Enable 2FA</button>
               <button class="btn btn-danger" id="s-2fa-disable-btn" onclick="disable2FA()" style="display:none">Disable 2FA</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Email Notifications -->
-        <div class="card">
-          <div class="card-header"><div class="card-title">📧 Email Notifications</div></div>
-          <div class="card-body">
-            <p style="font-size:13px;color:var(--text2);margin-bottom:14px">Send compliance alert digests by email. Configure <code>MAIL_USERNAME</code>, <code>MAIL_PASSWORD</code>, and <code>MAIL_SERVER</code> environment variables to enable.</p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn btn-primary" id="s-digest-btn" onclick="sendAlertDigest()">📧 Send Alert Digest Now</button>
-              <button class="btn btn-outline" id="s-test-email-btn" onclick="sendTestEmail()">🧪 Send Test Email</button>
             </div>
           </div>
         </div>
@@ -4378,6 +4372,8 @@ const PAGE_META = {
   documents:   { title:'Document Drafting', sub:'Prepare resolutions, notices and reports from saved records', cta:'AI draft' },
   templates:   { title:'Document Templates', sub:'Standard formats for use with any company', cta:null },
   users:       { title:'Users', sub:'Team members, roles and permissions', cta:'+ New user' },
+  billing: { title:'Billing', sub:'Fees, invoices and payments', cta:'+ Add fee' },
+  enquiries: { title:'Enquiries', sub:'Messages from your website', cta:null },
   'mca-filings':        { title:'MCA Filings', sub:'Form status and service request numbers', cta:null },
   'recurring-templates':{ title:'Recurring Templates', sub:'Compliance tasks that repeat every year', cta:null },
   'audit-log':          { title:'Audit Trail', sub:'A record of every change and sign-in', cta:null },
@@ -4853,6 +4849,7 @@ function navigateTo(page) {
   // Scroll content area to top on page change
   var _ct = document.querySelector('.content'); if (_ct) _ct.scrollTop = 0;
   ({ dashboard: loadDashboard, companies: loadCompanies, directors: loadDirectors, 'mca-filings': loadMcaFilings, 'recurring-templates': loadRecurringTemplates, 'audit-log': loadAuditLog,
+     billing: loadBilling, enquiries: loadEnquiries,
      'dir-kyc': loadDirKYC,
      auditors: loadAuditors, shareholders: loadShareholders, dsc: loadDSC,
      meetings: loadMeetings, alerts: loadAlerts, tasks: loadTasks,
@@ -4869,7 +4866,7 @@ function handleCTA() {
   if (PAGE === 'client-portal') { openPortalNewLink(); return; }
   ({ companies: openCoModal, directors: () => openDirModal(null, PB.company_id || document.getElementById('dir-co-f')?.value || ''), auditors: () => openAudModal(),
      shareholders: () => openShModal(), dsc: () => openDscModal(), meetings: () => openMtgModal(),
-     tasks: () => openTskModal(), users: () => openUsrModal(), platform: () => openNewTenantModal() }[PAGE] || (() => {}))();
+     billing: () => openFeeModal(), tasks: () => openTskModal(), users: () => openUsrModal(), platform: () => openNewTenantModal() }[PAGE] || (() => {}))();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -4920,7 +4917,7 @@ function badge(s, extra = '') {
   const map = {
     active:'b-green',inactive:'b-gray',compliant:'b-green',filed:'b-green',overdue:'b-red',
     due_soon:'b-orange',pending:'b-yellow','in_progress':'b-blue',completed:'b-green',
-    critical:'b-red',high:'b-orange',medium:'b-yellow',low:'b-green',review:'b-purple',resigned:'b-gray',expired:'b-red',valid:'b-green',expiring_soon:'b-orange',scheduled:'b-blue',held:'b-green',
+    critical:'b-red',high:'b-orange',medium:'b-yellow',low:'b-green',review:'b-purple',resigned:'b-gray',paid:'b-green',unpaid:'b-blue',cancelled:'b-gray',connected:'b-green','not set up':'b-yellow',expired:'b-red',valid:'b-green',expiring_soon:'b-orange',scheduled:'b-blue',held:'b-green',
     cancelled:'b-gray','private limited':'b-blue','public limited':'b-purple',
     'one person company':'b-cyan','section 8 company':'b-green',
   };
@@ -5759,8 +5756,9 @@ async function showCompanyMaster(id) {
       <div style="display:flex;gap:7px;flex-wrap:wrap">${badge(co.status)} ${badge(co.company_type || '')} ${co.roc ? `<span class="badge b-gray">${co.roc}</span>` : ''}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn btn-primary btn-sm" onclick="downloadMasterPDF('${co.id}','${esc(co.name)}')">⬇️ Download Master PDF</button>
-        <button class="btn btn-sm" style="background:#16a34a;color:#fff" onclick="downloadCompliancePDF('${co.id}','${esc(co.name)}')">📋 Compliance PDF</button>
-        <button class="btn btn-sm" style="background:#7c3aed;color:#fff" onclick="openTimelineDownload('${co.id}','${esc(co.name)}')">📅 Timeline PDF ▾</button>
+        <button class="btn btn-sm btn-outline" onclick="downloadCompliancePDF('${co.id}','${esc(co.name)}')">Status report</button>
+        <button class="btn btn-sm btn-outline role-manager" onclick="emailStatusReport('${co.id}')">Email report</button>
+        <button class="btn btn-sm btn-outline" onclick="openTimelineDownload('${co.id}','${esc(co.name)}')">📅 Timeline PDF ▾</button>
       </div>
     </div>
 
@@ -5882,14 +5880,6 @@ async function downloadMasterPDF(id, name) {
   } catch (e) { toast('PDF generation failed', 'err'); }
 }
 
-async function downloadCompliancePDF(id, name) {
-  const fname = `${(name||id).replace(/[^a-zA-Z0-9]/g,'_')}_Compliance_Report.pdf`;
-  try {
-    toast('Generating compliance report…');
-    await fetchAndDownload(`/api/companies/${id}/compliance-report-pdf`, 'GET', null, fname);
-    toast('Compliance PDF downloaded ✓', 'ok');
-  } catch(e) { toast('PDF generation failed: ' + e.message, 'err'); }
-}
 
 function openCoModal(id = null) {
   const co = id ? COMPANIES.find(c => c.id === id) || {} : {};
@@ -8555,7 +8545,8 @@ async function loadMcaFilings() {
       <td>${MCA_STATUS_BADGE[f.status]||f.status}</td>
       <td><code style="font-size:10px">${f.srn||'—'}</code></td>
       <td style="white-space:nowrap">
-        <button class="btn btn-xs btn-ghost" onclick="editMcaFiling('${f.id}')">✏️</button>
+        <button class="btn btn-xs btn-ghost" onclick="openAttachments('mca_filing','${f.id}','${esc(f.form_type)}')">Proof</button>
+        <button class="btn btn-xs btn-ghost" onclick="editMcaFiling('${f.id}')">Edit</button>
         <button class="btn btn-xs btn-ghost" onclick="deleteMcaFiling('${f.id}')">🗑</button>
       </td></tr>`).join('')}
     </tbody></table></div>`;
@@ -8593,21 +8584,6 @@ async function editMcaFiling(fid) {
   el('mca-modal').style.display = 'flex';
 }
 function closeMcaModal() { document.getElementById('mca-modal').style.display='none'; }
-async function saveMcaFiling() {
-  const el = id => document.getElementById(id);
-  const body = {
-    company_id: el('mf-cid').value, form_type: el('mf-form').value.trim(),
-    status: el('mf-status').value, due_date: el('mf-due').value||null,
-    filed_date: el('mf-filed').value||null, srn: el('mf-srn').value.trim(),
-    amount_paid: parseFloat(el('mf-amt').value)||0, challan_no: el('mf-challan').value.trim(),
-    description: el('mf-desc').value.trim(), notes: el('mf-notes').value.trim(),
-  };
-  if (!body.form_type) { toast('Form type required','err'); return; }
-  const url = _mcaEditId ? '/api/mca-filings/' + _mcaEditId : '/api/mca-filings';
-  const method = _mcaEditId ? 'PUT' : 'POST';
-  const r = await api(url, { method, body });
-  if (r) { toast(_mcaEditId?'Filing updated ✓':'Filing added ✓','ok'); closeMcaModal(); loadMcaFilings(); }
-}
 async function deleteMcaFiling(fid) {
   if (!confirm('Delete this filing?')) return;
   await api('/api/mca-filings/'+fid, { method:'DELETE' });
@@ -9244,23 +9220,6 @@ async function loadAuditLogIfNeeded() {
 // ── Keyboard shortcut label removed (unified into topbar button) ──
 
 // ── Cookie auth switch ────────────────────────────────────────────────────
-async function switchToCookieAuth() {
-  if (!confirm('This will log you out and re-login using a secure httpOnly cookie. Proceed?')) return;
-  const r = await fetch('/api/auth/login-cookie', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: ME?.email, password: '' })
-  });
-  if (r.ok) {
-    // Cookie is now set; clear localStorage token and reload
-    TOKEN = null; ME = null;
-    localStorage.removeItem('_tok');
-    toast('Cookie auth enabled — please re-login', 'ok');
-    setTimeout(() => location.reload(), 1200);
-  } else {
-    toast('Enter your password in the Password section first, then try again', 'err');
-  }
-}
 
 // ── Document version history viewer ───────────────────────────────────────
 async function showDocVersions(docId, docName) {
@@ -9701,19 +9660,6 @@ function initScrollReveal() {
   document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
 }
 
-function submitContactForm(btn) {
-  // There is no enquiry mailbox on the server, so the enquiry is handed to the visitor's own email app
-  const f = btn.closest('.lp-contact-form'), lines = [];
-  let subject = 'Enquiry';
-  f.querySelectorAll('input,textarea,select').forEach(el => {
-    const l = (el.closest('div')?.querySelector('label')?.textContent || el.placeholder || '').trim();
-    if (/subject/i.test(l)) subject = el.value;
-    else if (el.value.trim()) lines.push(l + ': ' + el.value.trim());
-  });
-  if (!lines.length) { toast('Please fill in your name and message', 'err'); return; }
-  location.href = 'mailto:info@taxlyindia.com?subject=' + encodeURIComponent('TaxlyCMS: ' + subject) + '&body=' + encodeURIComponent(lines.join('\n'));
-  toast('Your email app will open with the enquiry ready to send', 'ok');
-}
 
 // Counter animation for stats
 function animateCounters() {
@@ -12765,37 +12711,6 @@ function renderCalGrid(entries, pivotDate) {
   cells.innerHTML = html;
 }
 
-function renderCalList(entries) {
-  var tbl = document.getElementById('cal-list-tbl');
-  if (!tbl) return;
-  if (!entries || !entries.length) {
-    tbl.innerHTML = '<div style="text-align:center;padding:48px 24px">'
-      + '<div style="font-size:40px;margin-bottom:12px">📋</div>'
-      + '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px">No calendar entries yet</div>'
-      + '<div style="font-size:13px;color:var(--text3);margin-bottom:20px">Use Add filing deadlines to automatically populate MCA filing deadlines for a company.</div>'
-      + '<button class="btn btn-primary" onclick="openSeedCalendarModal()">Add filing deadlines</button>'
-      + '</div>';
-    return;
-  }
-  var html = '<div class="table-wrap"><table><thead><tr><th>Company</th><th>Form</th><th>Name</th><th>Due Date</th><th>FY</th><th>Status</th><th>SRN</th><th>Actions</th></tr></thead><tbody>';
-  html += entries.map(function(e){
-    var sev = e.status==='overdue'?'var(--red)':e.status==='filed'?'var(--green)':'var(--orange)';
-    return '<tr><td style="font-size:11.5px">'+esc(e.company_name||'')+'</td>'
-         + '<td><span class="badge b-blue">'+esc(e.form_code||'')+'</span></td>'
-         + '<td style="font-size:12px">'+esc(e.form_name||'')+'</td>'
-         + '<td style="font-weight:600;color:'+sev+'">'+fd(e.due_date)+'</td>'
-         + '<td style="font-size:12px">'+esc(e.financial_year||'')+'</td>'
-         + '<td>'+badge(e.status)+'</td>'
-         + '<td style="font-size:11px;color:var(--text3)">'+esc(e.srn||'—')+'</td>'
-         + '<td><div class="td-actions">'
-         + '<button class="btn btn-xs btn-success" onclick="markCalFiled(\''+e.id+'\')">✓ Filed</button>'
-         + '<button class="btn btn-xs btn-ghost" onclick="openCalEntry(\''+e.id+'\',\''+esc(e.form_code)+'\',\''+esc(e.form_name||'')+'\')">Edit</button>'
-         + '</div></td>'
-         + '</tr>';
-  }).join('');
-  html += '</tbody></table><div class="tfoot">'+entries.length+' entr'+(entries.length===1?'y':'ies')+'</div></div>';
-  tbl.innerHTML = html;
-}
 
 function calNavMonth(dir) {
   _CAL_DATE = new Date(_CAL_DATE.getFullYear(), _CAL_DATE.getMonth() + dir, 1);
@@ -12804,57 +12719,6 @@ function calNavMonth(dir) {
 function calGoToday() {
   _CAL_DATE = new Date();
   renderCalGrid(_CAL_DATA, _CAL_DATE);
-}
-function showCalDayDetail(dStr) {
-  var evts = (_CAL_DATA||[]).filter(function(e){ return (e.due_date||'').substring(0,10)===dStr; });
-  if (!evts.length) return;
-  var html = evts.map(function(e){
-    return '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px">'
-         + '<div style="font-weight:600;font-size:13px">'+esc(e.form_code)+' — '+esc(e.form_name||'')+'</div>'
-         + '<div style="font-size:11.5px;color:var(--text3)">'+esc(e.company_name||'')+'  •  '+e.status+'</div>'
-         + (e.srn?'<div style="font-size:11px;color:var(--green)">SRN: '+esc(e.srn)+'</div>':'')
-         + '</div>';
-  }).join('');
-  openModal('📅 '+dStr, html, '<button class="btn btn-primary" onclick="closeModal()">Close</button>');
-}
-async function markCalFiled(id) {
-  openModal('✓ Mark as Filed',
-    '<div class="fg"><label class="fl">SRN (System Reference Number)</label>'
-    +'<input class="fc" id="mf-srn" placeholder="Enter SRN from MCA portal (optional)"></div>'
-    +'<div class="fg"><label class="fl">Filed Date</label>'
-    +'<input class="fc" id="mf-date" type="date" value="'+localDay()+'"></div>',
-    '<button class="btn btn-outline" onclick="closeModal()">Cancel</button>'
-    +'<button class="btn btn-success" onclick="confirmMarkFiled(&quot;'+id+'&quot;)">&#10003; Mark as Filed</button>'
-  );
-}
-async function confirmMarkFiled(id) {
-  var srn  = document.getElementById('mf-srn')?.value || '';
-  var fdate= document.getElementById('mf-date')?.value || localDay();
-  var result = await api('/api/compliance-calendar/'+id, {
-    method:'PUT',
-    body: { status:'filed', filed_date:fdate, srn:srn }
-  });
-  if (result) {
-    toast('Marked as filed ✓','ok');
-    closeModal();
-    loadComplianceCalendar();
-  }
-}
-function openCalEntry(id, formCode, formName) {
-  openModal('✏️ Update '+formCode,
-    '<div class="fg"><label class="fl">Status</label><select class="fc" id="cal-ed-status"><option value="pending">Pending</option><option value="filed">Filed</option><option value="overdue">Overdue</option><option value="na">N/A</option></select></div>'
-    +'<div class="fg"><label class="fl">Filed Date</label><input class="fc" id="cal-ed-filed" type="date"></div>'
-    +'<div class="fg"><label class="fl">SRN</label><input class="fc" id="cal-ed-srn" placeholder="SRN from MCA portal"></div>'
-    +'<div class="fg"><label class="fl">Notes</label><textarea class="fc" id="cal-ed-notes" rows="2"></textarea></div>',
-    '<button class="btn btn-outline" onclick="closeModal()">Cancel</button>'
-    +'<button class="btn btn-primary" onclick="saveCalEntry(\''+id+'\')">Save</button>'
-  );
-}
-async function saveCalEntry(id) {
-  var b={status:document.getElementById('cal-ed-status').value,srn:document.getElementById('cal-ed-srn').value,notes:document.getElementById('cal-ed-notes').value};
-  var fd2=document.getElementById('cal-ed-filed').value; if(fd2) b.filed_date=fd2;
-  await api('/api/compliance-calendar/'+id,{method:'PUT',body:b});
-  toast('Updated ✓','ok'); closeModal(); loadComplianceCalendar();
 }
 async function exportCalIcal() {
   var cid = document.getElementById('cal-co-f')?.value || '';
@@ -12866,24 +12730,6 @@ async function exportCalIcal() {
   var a = document.createElement('a');
   a.href = url; a.download = 'compliance_calendar.ics';
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
-}
-async function openSeedCalendarModal() {
-  // Ensure companies are loaded first
-  if (!COMPANIES || !COMPANIES.length) {
-    COMPANIES = await api('/api/companies') || [];
-  }
-  openModal('Add filing deadlines',
-    '<div class="fg"><label class="fl">Company <span class="req">*</span></label><select class="fc" id="seed-co">'+coOptions('','Select Company')+'</select></div>'
-    +'<div class="fg"><label class="fl">Financial Year <span class="req">*</span></label><select class="fc" id="seed-fy"><option value="2026-27">FY 2026-27</option><option value="2025-26">FY 2025-26</option><option value="2024-25">FY 2024-25</option></select></div>',
-    '<button class="btn btn-outline" onclick="closeModal()">Cancel</button>'
-    +'<button class="btn btn-primary" onclick="seedCalendar()">Add deadlines</button>'
-  );
-}
-async function seedCalendar() {
-  var co=document.getElementById('seed-co').value, fy=document.getElementById('seed-fy').value;
-  if (!co) {toast('Select a company','err'); return;}
-  var r=await api('/api/compliance-calendar/seed',{method:'POST',body:{company_id:co,financial_year:fy}});
-  if (r) { toast(r.entries_created+' filing deadlines added','ok'); closeModal(); loadComplianceCalendar(); }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -14881,27 +14727,7 @@ async function deleteAttachment(entityType, entityId, attachId, entityTitle) {
 // ═══════════════════════════════════════════════════════════════════════════
 // P0 FIX #2 — EMAIL NOTIFICATIONS FRONTEND (Settings page)
 // ═══════════════════════════════════════════════════════════════════════════
-async function sendAlertDigest() {
-  const btn = document.getElementById('s-digest-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
-  const r = await fetch('/api/notifications/send-digest', { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } });
-  const d = await r.json();
-  if (r.ok) {
-    toast(d.mail_enabled ? `Digest sent to ${d.sent} user(s) ✉️` : 'Email not configured — set MAIL_USERNAME/PASSWORD env vars', d.mail_enabled ? 'ok' : '');
-  } else { toast(d.error || 'Failed to send digest', 'err'); }
-  if (btn) { btn.disabled = false; btn.textContent = '📧 Send Alert Digest Now'; }
-}
 
-async function sendTestEmail() {
-  const btn = document.getElementById('s-test-email-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
-  const r = await fetch('/api/notifications/test-email', { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } });
-  const d = await r.json();
-  if (r.ok) {
-    toast(d.success ? `Test email sent to ${d.to} ✉️` : 'Email not configured — check server env vars', d.success ? 'ok' : '');
-  } else { toast(d.error || 'Failed', 'err'); }
-  if (btn) { btn.disabled = false; btn.textContent = '🧪 Send Test Email'; }
-}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // WIRE NEW PAGES INTO ROUTER
@@ -15298,11 +15124,11 @@ async function loadYearStrip(){
   var now=new Date(),y=now.getMonth()>=3?now.getFullYear():now.getFullYear()-1,fy=y+'-'+String(y+1).slice(-2);
   var rows=await api('/api/compliance-calendar',{silent:true}); if(!Array.isArray(rows))return;
   var today=localDay(),names=['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
-  var m=names.map(function(){return {filed:0,late:0,due:0};}),tot={filed:0,late:0,due:0};
-  rows.forEach(function(r){var d=String(r.due_date||'').slice(0,10); if(d<y+'-04-01'||d>(y+1)+'-03-31')return;
-    var i=(+d.slice(5,7)+8)%12,k=r.status==='filed'?'filed':d<today?'late':'due'; m[i][k]++; tot[k]++;});
+  var m=names.map(function(){return {filed:0,late:0,due:0};}),tot={filed:0,late:0,due:0},fees=0;
+  rows.forEach(function(r){if(r.status==='na')return; var d=String(r.due_date||'').slice(0,10); if(d<y+'-04-01'||d>(y+1)+'-03-31')return;
+    fees+=(r.late_fee&&r.late_fee.amount)||0; var i=(+d.slice(5,7)+8)%12,k=r.status==='filed'?'filed':d<today?'late':'due'; m[i][k]++; tot[k]++;});
   var cur=(now.getMonth()+9)%12,dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),pos=(cur+(now.getDate()-.5)/dim)/12*100,any=tot.filed+tot.late+tot.due;
-  el.innerHTML='<div class="fy-top"><b>Filings due in FY '+fy+'</b>'+(any?'<div class="fy-key"><span><i class="f-late"></i>'+tot.late+' overdue</span><span><i class="f-due"></i>'+tot.due+' to file</span><span><i class="f-filed"></i>'+tot.filed+' filed</span></div>':'<button class="btn btn-sm btn-outline" onclick="openSeedCalendarModal()">Add filing deadlines</button>')+'</div><div class="fy-scroll"><div class="fy-row">'+
+  el.innerHTML='<div class="fy-top"><b>Filings due in FY '+fy+'</b>'+(any?'<div class="fy-key"><span><i class="f-late"></i>'+tot.late+' overdue'+(fees?', about '+rs(fees)+' in late fees':'')+'</span><span><i class="f-due"></i>'+tot.due+' to file</span><span><i class="f-filed"></i>'+tot.filed+' filed</span></div>':'<button class="btn btn-sm btn-outline" onclick="openSeedCalendarModal()">Add filing deadlines</button>')+'</div><div class="fy-scroll"><div class="fy-row">'+
     m.map(function(x,i){var n=x.filed+x.late+x.due,yy=i<9?y:y+1,mm=(i+3)%12;
       return '<button class="fy-m'+(i===cur?' now':i<cur?' past':'')+'" onclick="openYearMonth('+yy+','+mm+')" aria-label="'+names[i]+' '+yy+': '+n+' filings"><span class="n">'+names[i]+'</span><span class="c'+(n?'':' z')+'">'+n+'</span><span class="fy-bar">'+['late','due','filed'].map(function(k){return x[k]?'<span class="f-'+k+'" style="flex:'+x[k]+'"></span>':'';}).join('')+'</span></button>';}).join('')+
     '<span class="fy-now" style="left:'+pos.toFixed(2)+'%" title="Today"></span></div></div>';
@@ -15335,9 +15161,204 @@ document.getElementById('sidebar').addEventListener('click',function(e){if(e.tar
 /* Next statutory dates on the sign-in page */
 (function(){
   var el=document.getElementById('next-dates'); if(!el)return; var t=localDay(),y=new Date().getFullYear(),L=[];
-  [['04-30','MSME-1 for October to March'],['06-30','DPT-3 and DIR-3 KYC'],['10-14','ADT-1'],['10-29','AOC-4'],['10-31','MSME-1 for April to September'],['11-29','MGT-7 and MGT-7A']].forEach(function(x){[y,y+1].forEach(function(k){L.push([k+'-'+x[0],x[1]]);});});
+  [['04-30','MSME-1 for October to March'],['06-30','DPT-3 and DIR-3 KYC'],['10-14','ADT-1'],['10-30','AOC-4'],['10-31','MSME-1 for April to September'],['11-29','MGT-7 and MGT-7A']].forEach(function(x){[y,y+1].forEach(function(k){L.push([k+'-'+x[0],x[1]]);});});
+  L.push(['2026-12-31','AOC-4 for FY 2025-26 (extended by MCA)'],['2027-01-31','MGT-7 and MGT-7A for FY 2025-26 (extended by MCA)']);
   el.innerHTML=L.filter(function(x){return x[0]>=t;}).sort().slice(0,4).map(function(x){return '<div><b>'+new Date(x[0]+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}).replace(/ (\d{4})$/,' $1')+'</b><span>'+x[1]+'</span></div>';}).join('')+'<p>Usual due dates, assuming an AGM on 30 September.</p>';
 })();
+</script>
+<!-- practice tools -->
+<script>
+/* ══ Billing, proof of filing, reminders, firm settings, enquiries ══ */
+var FIRM=null, BILL_TAB='unbilled', BILL_FEES=[], BILL_INV=[], BILL_SEL=new Set();
+function rs(n){return '₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});}
+function val(id){var e=document.getElementById(id);return e?(e.type==='checkbox'?e.checked:e.value.trim()):'';}
+function field(label,id,attrs,req){return '<div class="fg"><label class="fl" for="'+id+'">'+label+(req?' <span class="req">*</span>':'')+'</label><input class="fc" id="'+id+'" '+(attrs||'')+'></div>';}
+async function firm(force){if(force||!FIRM)FIRM=await api('/api/firm/settings',{silent:true});return FIRM;}
+async function apiForm(path,form){
+  var r=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+TOKEN},body:form}),d=await r.json().catch(function(){return {};});
+  if(!r.ok){toast(r.status===413?'This file is too large':d.error||'Could not save','err');return null;} return d;
+}
+function busy(btn,on,text){if(!btn)return;if(on){btn.dataset.t=btn.textContent;btn.disabled=true;btn.textContent=text||'Saving…';}else{btn.disabled=false;btn.textContent=btn.dataset.t;}}
+
+/* ── Calendar: basis of the due date, late fee, proof ── */
+function lateFeeText(e){var l=e.late_fee;if(!l)return '';return l.amount==null?'':rs(l.amount);}
+function renderCalList(entries){
+  var tbl=document.getElementById('cal-list-tbl'); if(!tbl)return;
+  if(!entries||!entries.length){tbl.innerHTML='<div class="empty-state"><div class="empty-title">No filing deadlines yet</div><div class="empty-sub" style="margin-bottom:16px">Add the yearly MCA deadlines for a company to begin.</div><button class="btn btn-primary" onclick="openSeedCalendarModal()">Add filing deadlines</button></div>';return;}
+  var total=entries.reduce(function(a,e){return a+((e.late_fee&&e.late_fee.amount)||0);},0),t=localDay();
+  tbl.innerHTML='<div class="table-wrap"><table><thead><tr><th>Company</th><th>Form</th><th>Due date</th><th>Status</th><th>Late fee (est.)</th><th>SRN</th><th>Actions</th></tr></thead><tbody>'+entries.map(function(e){
+    var late=e.status!=='filed'&&e.status!=='na'&&String(e.due_date).slice(0,10)<t,lf=e.late_fee;
+    return '<tr><td>'+esc(e.company_name||'')+'</td><td style="min-width:210px"><b>'+esc(e.form_code||'')+'</b><div style="font-size:13px;color:var(--text3)">'+esc(e.form_name||'')+(e.financial_year?', FY '+esc(e.financial_year):'')+'</div></td>'
+      +'<td style="min-width:230px"><b class="'+(late?'late':'')+'">'+fd(e.due_date)+'</b>'+(e.due_basis?'<div style="font-size:13px;color:var(--text3)">'+esc(e.due_basis)+'</div>':'')+'</td>'
+      +'<td>'+badge(late?'overdue':e.status)+'</td>'
+      +'<td style="min-width:120px">'+(lf?'<b>'+(lf.amount==null?'':rs(lf.amount))+'</b><div style="font-size:13px;color:var(--text3)">'+esc(lf.how)+'</div>':'—')+'</td>'
+      +'<td>'+esc(e.srn||'—')+(e.filed_date&&e.status==='filed'?'<div style="font-size:13px;color:var(--text3)">'+fd(e.filed_date)+'</div>':'')+'</td>'
+      +'<td><div class="td-actions">'+(e.status==='filed'?'<button class="btn btn-xs btn-outline" onclick="openAttachments(\'calendar\',\''+e.id+'\',\''+esc(e.form_code)+'\')">Proof ('+(e.proof_files||0)+')</button>':'<button class="btn btn-xs btn-outline" onclick="markCalFiled(\''+e.id+'\')">Mark as filed</button>')
+      +'<button class="btn btn-xs btn-ghost" onclick="openCalEntry(\''+e.id+'\')">Edit</button></div></td></tr>';}).join('')
+    +'</tbody></table><div class="tfoot">'+entries.length+(entries.length===1?' filing':' filings')+(total?'. Estimated late fees so far: <b>'+rs(total)+'</b>. MCA calculates the final amount.':'')+'</div></div>';
+}
+function showCalDayDetail(d){
+  var ev=(_CAL_DATA||[]).filter(function(e){return (e.due_date||'').slice(0,10)===d;}); if(!ev.length)return;
+  openModal('Filings due on '+fd(d),ev.map(function(e){var f=e.status==='filed',lf=lateFeeText(e);
+    return '<div style="display:flex;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--border)"><div style="flex:1;min-width:0"><b>'+esc(e.form_code)+'</b> '+esc(e.form_name||'')+'<div style="font-size:13px;color:var(--text3)">'+esc(e.company_name||'')+'</div>'
+      +(e.due_basis?'<div style="font-size:13px;color:var(--text3)">'+esc(e.due_basis)+'</div>':'')+(lf?'<div class="late" style="font-size:13px">Estimated late fee '+lf+'</div>':'')+(f?'<div style="font-size:13px;color:var(--green)">SRN '+esc(e.srn||'not recorded')+'</div>':'')+'</div>'
+      +(f?badge('filed'):'<button class="btn btn-sm btn-outline" onclick="markCalFiled(\''+e.id+'\')">Mark as filed</button>')+'</div>';}).join(''),'<button class="btn btn-outline" onclick="closeModal()">Close</button>');
+}
+async function markCalFiled(id){
+  var e=(_CAL_DATA||[]).find(function(x){return x.id===id;})||{},bill=ME&&ME.role!=='staff',f=bill?await firm():null,rate=f&&f.fee_rates?f.fee_rates[String(e.form_code||'').toUpperCase()]:'';
+  openModal('Mark '+(e.form_code||'filing')+' as filed','<p style="margin-bottom:14px;color:var(--text2)">'+esc(e.company_name||'')+(e.financial_year?', FY '+esc(e.financial_year):'')+'</p><div class="fg2">'
+    +field('SRN','mf2-srn','placeholder="From the MCA portal" maxlength="40" autocomplete="off"',1)+field('Filed on','mf2-date','type="date" value="'+localDay()+'" max="'+localDay()+'"',1)
+    +field('Challan number','mf2-ch','maxlength="60" autocomplete="off"')+field('Government fee paid (₹)','mf2-gov','type="number" min="0" step="0.01" placeholder="0"')
+    +'</div>'+field(e.proof_files?'Add another file (optional)':'Challan or acknowledgement','mf2-file','type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"',!e.proof_files)
+    +(bill?field('Your professional fee (₹)','mf2-fee','type="number" min="0" step="0.01" value="'+(rate||'')+'" placeholder="0"')+'<p style="font-size:13px;color:var(--text3);margin-top:-4px">Both fees are added to Billing as unbilled.</p>':''),
+    '<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="confirmMarkFiled(\''+id+'\','+(e.proof_files||0)+',this)">Mark as filed</button>');
+}
+async function confirmMarkFiled(id,has,btn){
+  var fl=document.getElementById('mf2-file').files[0];
+  if(!val('mf2-srn'))return toast('Enter the SRN','err'); if(!val('mf2-date'))return toast('Enter the date of filing','err'); if(!fl&&!has)return toast('Attach the challan or acknowledgement','err');
+  var f=new FormData(); f.append('srn',val('mf2-srn'));f.append('filed_date',val('mf2-date'));f.append('challan_no',val('mf2-ch'));f.append('amount_paid',val('mf2-gov')||0);f.append('fee',val('mf2-fee')||0); if(fl)f.append('file',fl);
+  busy(btn,true); var r=await apiForm('/api/compliance-calendar/'+id+'/file',f); busy(btn,false);
+  if(r){toast('Marked as filed','ok');closeModal();loadComplianceCalendar();loadYearStrip();}
+}
+function openCalEntry(id){
+  var e=(_CAL_DATA||[]).find(function(x){return x.id===id;})||{},o=[['pending','Pending'],['na','Not applicable']]; if(e.status==='filed')o.unshift(['filed','Filed']);
+  openModal('Edit '+(e.form_code||'filing'),'<div class="fg2"><div class="fg"><label class="fl" for="ce-st">Status</label><select class="fc" id="ce-st">'+o.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===e.status?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div>'
+    +field('Due date','ce-due','type="date" value="'+String(e.due_date||'').slice(0,10)+'"')+'</div>'+(e.status==='filed'?field('SRN','ce-srn','value="'+esc(e.srn||'')+'"'):'')
+    +'<div class="fg"><label class="fl" for="ce-n">Notes</label><textarea class="fc" id="ce-n" rows="2">'+esc(e.notes||'')+'</textarea></div><p style="font-size:13px;color:var(--text3)">If you change the due date, it stays as you set it and no longer follows the AGM.</p>',
+    '<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveCalEntry(\''+id+'\')">Save</button>');
+}
+async function saveCalEntry(id){
+  var b={status:val('ce-st'),notes:val('ce-n'),due_date:val('ce-due')}; if(document.getElementById('ce-srn'))b.srn=val('ce-srn'); if(!b.due_date)return toast('Enter the due date','err');
+  if(await api('/api/compliance-calendar/'+id,{method:'PUT',body:b})){toast('Saved','ok');closeModal();loadComplianceCalendar();}
+}
+async function openSeedCalendarModal(){
+  if(!COMPANIES||!COMPANIES.length)COMPANIES=await api('/api/companies')||[];
+  var n=new Date(),y=n.getMonth()>=3?n.getFullYear():n.getFullYear()-1,fy=function(k){return k+'-'+String(k+1).slice(-2);};
+  openModal('Add filing deadlines','<div class="fg"><label class="fl" for="seed-co">Company</label><select class="fc" id="seed-co"><option value="*">All companies ('+COMPANIES.length+')</option>'+COMPANIES.map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+'</option>';}).join('')+'</select></div>'
+    +'<div class="fg"><label class="fl" for="seed-fy">For the financial year</label><select class="fc" id="seed-fy">'+[y-1,y,y-2].map(function(k){return '<option value="'+fy(k)+'">FY '+fy(k)+'</option>';}).join('')+'</select></div>'
+    +'<p style="font-size:13.5px;color:var(--text3)">AOC-4, MGT-7 and ADT-1 follow each company\'s AGM date. Deadlines that already exist are not added twice.</p>',
+    '<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="seedCalendar(this)">Add deadlines</button>');
+}
+async function seedCalendar(btn){
+  var co=val('seed-co'),fy=val('seed-fy'),ids=co==='*'?COMPANIES.map(function(c){return c.id;}):[co],n=0; busy(btn,true,'Adding…');
+  for(var i=0;i<ids.length;i++){var r=await api('/api/compliance-calendar/seed',{method:'POST',body:{company_id:ids[i],financial_year:fy}}); if(!r)break; n+=r.entries_created;}
+  toast(n?n+' filing deadlines added':'These deadlines already exist','ok'); closeModal(); loadComplianceCalendar(); loadYearStrip();
+}
+
+/* ── Client status report ── */
+async function downloadCompliancePDF(id,name){try{await fetchAndDownload('/api/companies/'+id+'/status-report','GET',null,(name||'Company').replace(/[^\w -]/g,'')+' status.pdf');}catch(e){toast(e.message,'err');}}
+function emailStatusReport(id){var c=COMPANIES.find(function(x){return x.id===id;})||{};
+  openModal('Email the status report',field('Send to','sr-to','type="email" value="'+esc(c.email||'')+'"',1)+'<p style="font-size:13.5px;color:var(--text3)">'+esc(c.name||'')+' receives the report as a PDF on your letterhead.</p>','<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="sendMail(\'/api/companies/'+id+'/status-report/email\',\'sr-to\',this)">Send report</button>');}
+async function sendMail(url,id,btn,then){busy(btn,true,'Sending…');var r=await api(url,{method:'POST',body:{to:val(id)}});busy(btn,false);if(r){toast('Sent to '+r.to,'ok');closeModal();if(then)then();}}
+
+/* ── Billing ── */
+async function loadBilling(){
+  var out=await Promise.all([api('/api/billing/summary'),api('/api/fees?status=unbilled'),api('/api/invoices'),firm(true)]),s=out[0]; if(!s)return; BILL_FEES=out[1]||[];BILL_INV=out[2]||[];BILL_SEL.clear();
+  document.getElementById('bill-sum').innerHTML=[['Not billed yet',s.unbilled,s.unbilled_n+(s.unbilled_n===1?' item':' items')],['Waiting for payment',s.unpaid,s.unpaid_n+(s.unpaid_n===1?' invoice':' invoices')],['Past the payment date',s.overdue,s.overdue_n+(s.overdue_n===1?' invoice':' invoices'),'late'],['Received this month',s.received,'']]
+    .map(function(x){return '<div class="stat-card"><div class="stat-val '+(x[3]&&x[1]?x[3]:'')+'">'+rs(x[1])+'</div><div class="stat-label">'+x[0]+'</div><div style="font-size:13px;color:var(--text3)">'+x[2]+'</div></div>';}).join(''); billTab(BILL_TAB);
+}
+function billTab(t){BILL_TAB=t;document.querySelectorAll('#page-billing .dash-tab').forEach(function(b){b.classList.toggle('active',b.dataset.t===t);});
+  var el=document.getElementById('bill-body'),td=localDay();
+  if(t==='unbilled'){
+    if(!BILL_FEES.length){el.innerHTML='<div class="card"><div class="empty-state"><div class="empty-title">Nothing left to bill</div><div class="empty-sub" style="margin-bottom:16px">Fees appear here when a filing is marked as filed. You can also add one yourself.</div><button class="btn btn-outline" onclick="openFeeModal()">Add a fee</button></div></div>';return;}
+    var g={};BILL_FEES.forEach(function(f){(g[f.company_id]=g[f.company_id]||[]).push(f);});
+    el.innerHTML='<div class="table-wrap"><table><thead><tr><th style="width:44px"><span class="sr">Select</span></th><th>Particulars</th><th>Date</th><th class="num">Professional fee</th><th class="num">Government fee</th><th>Actions</th></tr></thead>'+Object.keys(g).map(function(k){var a=g[k],sum=a.reduce(function(x,f){return x+f.fee+f.govt_fee;},0);
+      return '<tbody><tr class="grp"><td><input type="checkbox" aria-label="Select all for '+esc(a[0].company_name)+'" onchange="billPick(\''+k+'\',this.checked)"></td><td colspan="2"><b>'+esc(a[0].company_name)+'</b></td><td class="num" colspan="2"><b>'+rs(sum)+'</b></td><td><button class="btn btn-xs btn-outline" onclick="billPick(\''+k+'\',true);openInvoiceModal()">Create invoice</button></td></tr>'
+      +a.map(function(f){return '<tr><td><input type="checkbox" aria-label="Select '+esc(f.description)+'" data-co="'+k+'" data-id="'+f.id+'" onchange="billOne(this)"></td><td>'+esc(f.description)+'</td><td>'+fd(f.work_date)+'</td><td class="num">'+rs(f.fee)+'</td><td class="num">'+(f.govt_fee?rs(f.govt_fee):'—')+'</td><td><div class="td-actions"><button class="btn btn-xs btn-ghost" onclick="openFeeModal(\''+f.id+'\')">Edit</button><button class="btn btn-xs btn-ghost" onclick="removeFee(\''+f.id+'\')">Delete</button></div></td></tr>';}).join('')+'</tbody>';}).join('')+'</table></div>';
+  }else{
+    var l=BILL_INV; if(!l.length){el.innerHTML='<div class="card"><div class="empty-state"><div class="empty-title">No invoices yet</div><div class="empty-sub">Choose fees under "To be billed" and create the first invoice.</div></div></div>';return;}
+    el.innerHTML='<div class="table-wrap"><table><thead><tr><th>Invoice</th><th>Company</th><th>Date</th><th>Pay by</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+l.map(function(i){var b=i.status==='cancelled'?0:i.total-i.received-i.tds,late=i.status==='unpaid'&&String(i.due_date).slice(0,10)<td;
+      return '<tr><td><b>'+esc(i.number)+'</b>'+(i.emailed_at?'<div style="font-size:13px;color:var(--text3)">Emailed '+fd(i.emailed_at)+'</div>':'')+'</td><td>'+esc(i.company_name||'')+'</td><td>'+fd(i.invoice_date)+'</td><td class="'+(late?'late':'')+'">'+fd(i.due_date)+'</td><td class="num">'+rs(i.total)+'</td><td class="num"><b>'+rs(b)+'</b></td><td>'+badge(late?'overdue':i.status)+'</td><td><div class="td-actions"><button class="btn btn-xs btn-outline" onclick="invPdf(\''+i.id+'\')">PDF</button>'
+        +(i.status==='unpaid'?'<button class="btn btn-xs btn-outline" onclick="openPayModal(\''+i.id+'\')">Record payment</button>':'')+(i.status!=='cancelled'?'<button class="btn btn-xs btn-ghost" onclick="openInvMail(\''+i.id+'\')">Email</button>':'')+(i.status==='unpaid'&&!i.received&&!i.tds&&ME.role==='superadmin'?'<button class="btn btn-xs btn-ghost" onclick="cancelInv(\''+i.id+'\')">Cancel</button>':'')+'</div></td></tr>';}).join('')+'</tbody></table></div>';
+  }
+}
+function billPick(co,on){document.querySelectorAll('#bill-body input[data-id]').forEach(function(x){var m=x.dataset.co===co;x.checked=m?on:(on?false:x.checked);x.checked?BILL_SEL.add(x.dataset.id):BILL_SEL.delete(x.dataset.id);});}
+function billOne(x){if(x.checked){document.querySelectorAll('#bill-body input[data-id]').forEach(function(o){if(o.dataset.co!==x.dataset.co&&o.checked){o.checked=false;BILL_SEL.delete(o.dataset.id);}});BILL_SEL.add(x.dataset.id);}else BILL_SEL.delete(x.dataset.id);}
+function openFeeModal(id){var f=id?BILL_FEES.find(function(x){return x.id===id;}):{};
+  openModal(id?'Edit fee':'Add a fee',(id?'<p style="margin-bottom:14px;color:var(--text2)">'+esc(f.company_name)+'</p>':'<div class="fg"><label class="fl" for="fee-co">Company <span class="req">*</span></label><select class="fc" id="fee-co">'+coOptions('','Select company')+'</select></div>')
+    +field('What it is for','fee-d','maxlength="300" value="'+esc(f.description||'')+'" placeholder="For example, drafting of board minutes"',1)+'<div class="fg2">'+field('Professional fee (₹)','fee-a','type="number" min="0" step="0.01" value="'+(f.fee||'')+'"')+field('Government fee paid (₹)','fee-g','type="number" min="0" step="0.01" value="'+(f.govt_fee||'')+'"')+'</div>',
+    '<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveFee('+(id?"'"+id+"'":'null')+',this)">Save fee</button>');}
+async function saveFee(id,btn){busy(btn,true);var r=await api('/api/fees'+(id?'/'+id:''),{method:id?'PUT':'POST',body:{company_id:val('fee-co')||undefined,description:val('fee-d'),fee:val('fee-a')||0,govt_fee:val('fee-g')||0}});busy(btn,false);if(r){toast('Fee saved','ok');closeModal();BILL_TAB='unbilled';loadBilling();}}
+async function removeFee(id){if(confirm('Delete this fee?')&&await api('/api/fees/'+id,{method:'DELETE'})){toast('Fee deleted','ok');loadBilling();}}
+async function openInvoiceModal(){
+  var a=BILL_FEES.filter(function(f){return BILL_SEL.has(f.id);}); if(!a.length)return toast('Choose at least one fee','err'); var f=await firm()||{},x=f.firm||{},fee=a.reduce(function(s,i){return s+i.fee;},0),gov=a.reduce(function(s,i){return s+i.govt_fee;},0);
+  openModal('Create invoice','<p style="margin-bottom:10px"><b>'+esc(a[0].company_name)+'</b></p>'+a.map(function(i){return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--border)"><span>'+esc(i.description)+'</span><span class="num">'+rs(i.fee+i.govt_fee)+'</span></div>';}).join('')
+    +'<div style="border-top:1px solid var(--border2);padding:9px 0 14px;color:var(--text2)">Professional fees '+rs(fee)+(gov?', government fees '+rs(gov)+' (no GST added)':'')+'</div><div class="fg2">'+field('Invoice date','inv-d','type="date" value="'+localDay()+'"',1)
+    +(x.gstin?'<div class="fg"><label class="fl" for="inv-t">GST</label><select class="fc" id="inv-t"><option value="">Choose from the client\'s state</option><option value="cgst">CGST and SGST</option><option value="igst">IGST</option><option value="none">No GST</option></select></div>':'')+'</div>'+field('Note on the invoice','inv-n','maxlength="500"')
+    +(x.gstin?'':'<p style="font-size:13.5px;color:var(--text3)">No GST is added because your firm\'s GSTIN is not in Settings.</p>'),
+    '<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveInvoice(this)">Create invoice</button>','lg');}
+async function saveInvoice(btn){busy(btn,true,'Creating…');var r=await api('/api/invoices',{method:'POST',body:{fee_ids:[...BILL_SEL],invoice_date:val('inv-d'),tax_type:val('inv-t'),notes:val('inv-n')}});busy(btn,false);if(r){toast('Invoice '+r.number+' created','ok');closeModal();BILL_TAB='invoices';loadBilling();}}
+async function invPdf(id){var i=BILL_INV.find(function(x){return x.id===id;});try{await fetchAndDownload('/api/invoices/'+id+'/pdf','GET',null,'Invoice '+i.number.replace(/\//g,'-')+'.pdf');}catch(e){toast(e.message,'err');}}
+function openInvMail(id){var i=BILL_INV.find(function(x){return x.id===id;});openModal('Email invoice '+i.number,field('Send to','im-to','type="email" value="'+esc(i.company_email||'')+'"',1),'<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="sendMail(\'/api/invoices/'+id+'/email\',\'im-to\',this,loadBilling)">Send invoice</button>');}
+function openPayModal(id){var i=BILL_INV.find(function(x){return x.id===id;}),b=Math.round((i.total-i.received-i.tds)*100)/100;
+  openModal('Record payment for '+i.number,'<p style="margin-bottom:14px;color:var(--text2)">Balance '+rs(b)+'</p><div class="fg2">'+field('Amount received (₹)','pay-a','type="number" min="0" step="0.01" value="'+b+'"',1)+field('TDS deducted by the client (₹)','pay-t','type="number" min="0" step="0.01"')+field('Received on','pay-d','type="date" value="'+localDay()+'" max="'+localDay()+'"',1)
+    +'<div class="fg"><label class="fl" for="pay-m">Method</label><select class="fc" id="pay-m"><option>Bank transfer</option><option>UPI</option><option>Cheque</option><option>Cash</option><option>Other</option></select></div></div>'+field('Reference number','pay-r','maxlength="80"'),
+    '<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="savePay(\''+id+'\',this)">Save payment</button>');}
+async function savePay(id,btn){busy(btn,true);var r=await api('/api/invoices/'+id+'/payments',{method:'POST',body:{amount:val('pay-a')||0,tds:val('pay-t')||0,paid_on:val('pay-d'),mode:val('pay-m'),reference:val('pay-r')}});busy(btn,false);if(r){toast(r.balance?'Payment saved. Balance '+rs(r.balance):'Invoice fully paid','ok');closeModal();loadBilling();}}
+async function cancelInv(id){if(confirm('Cancel this invoice? Its fees go back to "To be billed". The invoice number is not used again.')&&await api('/api/invoices/'+id+'/cancel',{method:'POST',body:{}})){toast('Invoice cancelled','ok');loadBilling();}}
+
+/* ── Enquiries ── */
+async function loadEnquiries(){
+  var a=await api('/api/enquiries'),el=document.getElementById('enq-body'); if(!a)return;
+  el.innerHTML=a.length?'<div class="table-wrap"><table><thead><tr><th>Received</th><th>From</th><th>Enquiry</th><th>Status</th></tr></thead><tbody>'+a.map(function(q){return '<tr><td>'+fd(q.created_at)+'</td><td style="min-width:200px"><b>'+esc(q.name)+'</b>'+(q.company?'<div>'+esc(q.company)+'</div>':'')+'<div><a href="mailto:'+esc(q.email)+'">'+esc(q.email)+'</a></div>'+(q.phone?'<div>'+esc(q.phone)+'</div>':'')+'</td><td style="min-width:300px;white-space:pre-line"><b>'+esc(q.subject||'')+'</b>\n'+esc(q.message)+'</td><td><select class="fc" aria-label="Status" style="width:130px" onchange="api(\'/api/enquiries/'+q.id+'\',{method:\'PUT\',body:{status:this.value}}).then(function(r){if(r)toast(\'Saved\',\'ok\');})">'+[['new','New'],['contacted','Contacted'],['closed','Closed']].map(function(s){return '<option value="'+s[0]+'"'+(s[0]===q.status?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></td></tr>';}).join('')+'</tbody></table></div>'
+    :'<div class="card"><div class="empty-state"><div class="empty-title">No enquiries yet</div><div class="empty-sub">Messages from the contact form on your website appear here.</div></div></div>';
+}
+async function submitContactForm(btn){
+  var f=btn.closest('.lp-contact-form'),i=f.querySelectorAll('input,select,textarea'),g=function(n){return i[n].value.trim();},hp=f.querySelector('[name=website]');
+  var b={name:i[0].value.trim(),email:i[1].value.trim(),phone:i[2].value.trim(),company:i[3].value.trim(),subject:f.querySelector('select').value,message:f.querySelector('textarea').value.trim(),website:hp?hp.value:''};
+  if(!b.name||!b.email||!b.message)return toast('Enter your name, email address and message','err');
+  busy(btn,true,'Sending…'); var r=await api('/api/public/enquiry',{method:'POST',body:b}); busy(btn,false);
+  if(r){f.querySelectorAll('input,textarea').forEach(function(x){x.value='';});toast('Thank you. We have received your enquiry.','ok');}
+}
+
+/* ── Settings: firm, mailbox, reminders ── */
+async function loadPracticeSettings(){
+  var box=document.getElementById('practice-settings'); if(!box)return; if(!ME||ME.role==='staff'||ME.is_platform_admin){box.innerHTML='';return;} var s=await firm(true); if(!s)return;
+  var f=s.firm,m=s.mail||{},ed=s.can_edit,ready=m.saved||m.server_default,ck=function(id,on,t){return '<label style="display:flex;gap:9px;align-items:flex-start;padding:5px 0;cursor:pointer"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+(ed?'':' disabled')+' style="margin-top:4px"><span>'+t+'</span></label>';};
+  var save=function(fn,t){return ed?'<button class="btn btn-primary" onclick="'+fn+'(this)">'+t+'</button>':'';},run=(s.runs||[]).map(function(r){var d={};try{d=JSON.parse(r.result||'{}')||{};}catch(e){} return d.sent==null?'':fd(r.run_date)+': '+(r.job==='staff'?'team':'clients')+', '+d.sent+' sent'+(d.failed?', '+d.failed+' failed':'')+(d.error?'. '+esc(d.error):'');}).filter(Boolean);
+  box.innerHTML='<div class="card"><div class="card-header"><div class="card-title">Email</div>'+badge(ready?'connected':'not set up')+'</div><div class="card-body"><p style="color:var(--text2);margin-bottom:14px">'+(m.saved?'Messages are sent from <b>'+esc(m.from_email)+'</b>.':'Connect a mailbox so that TaxlyCMS can send reminders, reports, invoices and password reset links.')+'</p>'+(ed?'<button class="btn '+(ready?'btn-outline':'btn-primary')+'" onclick="openMailSetup()">'+(m.saved?'Change mailbox':'Connect a mailbox')+'</button>':'')+'</div></div>'
+   +'<div class="card"><div class="card-header"><div class="card-title">Automatic reminders</div></div><div class="card-body">'+ck('rm-s',s.staff_mail.on,'<b>Morning email to your team</b><br><span style="font-size:13.5px;color:var(--text3)">Each person gets their overdue work and what is due in 7 days. Managers also get filings.</span>')
+   +'<div style="display:flex;gap:16px;align-items:center;margin:2px 0 12px 24px;flex-wrap:wrap"><label>Time <select class="fc" id="rm-h" style="width:120px;display:inline-block;margin-left:6px"'+(ed?'':' disabled')+'>'+[6,7,8,9,10,11,12].map(function(h){return '<option value="'+h+'"'+(h===s.staff_mail.hour?' selected':'')+'>'+(h===12?'12 noon':h+' am')+'</option>';}).join('')+'</select></label>'+ck('rm-sat',s.staff_mail.saturday,'Also on Saturday')+'</div>'
+   +ck('rm-c',s.client_mail.on,'<b>Reminders to clients</b><br><span style="font-size:13.5px;color:var(--text3)">Sent to the email address on the company record, with replies coming to your firm.</span>')+'<div style="margin:2px 0 10px 24px">'+ck('rm-k',s.client_mail.kyc,'Director KYC')+ck('rm-d',s.client_mail.dsc,'Digital signatures that expire')+ck('rm-e',s.client_mail.sign,'Documents waiting for signature')
+   +'<label style="display:block;margin-top:6px">Days before the date <input class="fc" id="rm-days" style="width:170px;display:inline-block;margin-left:6px" value="'+s.client_mail.days.join(', ')+'"'+(ed?'':' disabled')+'></label><div style="font-size:13px;color:var(--text3);margin-top:5px">After the date has passed, clients are reminded every 14 days.</div></div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap">'+save('saveReminders','Save reminders')+'<button class="btn btn-outline" onclick="previewReminders()">Preview today\'s emails</button></div>'+(run.length?'<div style="font-size:13px;color:var(--text3);margin-top:12px">'+run.join('<br>')+'</div>':'')+'</div></div>'
+   +'<div class="card"><div class="card-header"><div class="card-title">Firm details for reports and invoices</div></div><div class="card-body">'+field('Firm name','fs-name','value="'+esc(f.name)+'"')+'<div class="fg"><label class="fl" for="fs-address">Address</label><textarea class="fc" id="fs-address" rows="2">'+esc(f.address)+'</textarea></div><div class="fg2">'+field('Phone','fs-phone','value="'+esc(f.phone)+'"')+field('Email for replies','fs-email','type="email" value="'+esc(f.email)+'"')+field('GSTIN','fs-gstin','maxlength="15" value="'+esc(f.gstin)+'"')+field('GST rate (%)','fs-gst_rate','type="number" min="0" max="28" step="0.1" value="'+f.gst_rate+'"')+field('SAC code','fs-sac','maxlength="8" value="'+esc(f.sac)+'"')+field('Invoice prefix','fs-prefix','maxlength="6" value="'+esc(f.prefix)+'"')+field('Days allowed for payment','fs-pay_days','type="number" min="0" max="180" value="'+f.pay_days+'"')+field('Logo (PNG or JPG)','fs-logo','type="file" accept="image/png,image/jpeg"')+'</div>'
+   +(f.logo?'<div style="margin:0 0 12px"><img src="'+esc(f.logo)+'" alt="Current logo" style="max-height:44px;background:#fff;border:1px solid var(--border);padding:4px"> <button class="btn btn-xs btn-ghost" onclick="saveFirm(this,true)">Remove logo</button></div>':'')+'<div class="fg"><label class="fl" for="fs-bank">Bank details on invoices</label><textarea class="fc" id="fs-bank" rows="3" placeholder="Account name, number, IFSC, UPI ID">'+esc(f.bank)+'</textarea></div>'+save('saveFirm','Save firm details')+'</div></div>'
+   +'<div class="card"><div class="card-header"><div class="card-title">Your usual fees</div></div><div class="card-body"><p style="color:var(--text2);margin-bottom:12px">Filled in for you when a form is marked as filed.</p><div class="fg2">'+[...new Set(['AOC-4','MGT-7','MGT-7A','ADT-1','DPT-3','MSME-1','DIR-12','MGT-14','PAS-3','LLP-8','LLP-11'].concat(Object.keys(s.fee_rates)))].map(function(k,i){return field(esc(k)+' (₹)','fr-'+i,'data-form="'+esc(k)+'" type="number" min="0" step="1" value="'+(s.fee_rates[k]||'')+'"');}).join('')+'</div>'+save('saveRates','Save fees')+'</div></div>';
+  if(!ed)box.querySelectorAll('input,textarea').forEach(function(x){x.disabled=true;});
+}
+async function putFirm(b,btn,msg){busy(btn,true);var r=await api('/api/firm/settings',{method:'PUT',body:b});busy(btn,false);if(r){toast(msg,'ok');loadPracticeSettings();}}
+async function saveFirm(btn,drop){var b={};['name','address','phone','email','gstin','gst_rate','sac','prefix','pay_days','bank'].forEach(function(k){b[k]=val('fs-'+k);});var f=document.getElementById('fs-logo').files[0];if(drop)b.logo='';else if(f){if(f.size>500000)return toast('Use a logo smaller than 500 KB','err');b.logo=await new Promise(function(ok){var r=new FileReader();r.onload=function(){ok(r.result);};r.readAsDataURL(f);});}putFirm({firm:b},btn,'Firm details saved');}
+function saveRates(btn){var b={};document.querySelectorAll('#practice-settings [data-form]').forEach(function(x){if(x.value)b[x.dataset.form]=x.value;});putFirm({fee_rates:b},btn,'Fees saved');}
+function saveReminders(btn){var s=val('rm-s'),c=val('rm-c'),m=FIRM.mail||{};if((s||c)&&!m.saved&&!m.server_default)return toast('Connect a mailbox first','err');if(c&&!FIRM.client_mail.on&&!confirm('Clients will start to receive reminders by email from the next working morning. Have you checked the preview?'))return;
+  putFirm({staff_mail:{on:s,hour:val('rm-h'),saturday:val('rm-sat')},client_mail:{on:c,kyc:val('rm-k'),dsc:val('rm-d'),sign:val('rm-e'),days:val('rm-days').split(/[^\d]+/).filter(Boolean)}},btn,'Reminders saved');}
+var MAILS=[['Hostinger','smtp.hostinger.com',465],['Gmail or Google Workspace','smtp.gmail.com',465],['Microsoft 365','smtp.office365.com',587],['Zoho Mail (India)','smtp.zoho.in',465],['Other','',465]];
+function openMailSetup(){var m=(FIRM&&FIRM.mail)||{},k=Math.max(0,m.host?MAILS.findIndex(function(x){return x[1]===m.host;}):0); if(m.host&&MAILS[k][1]!==m.host)k=4;
+  openModal('Connect a mailbox','<div class="fg"><label class="fl" for="mb-p">Email provider</label><select class="fc" id="mb-p" onchange="mailPick()">'+MAILS.map(function(x,i){return '<option value="'+i+'"'+(i===k?' selected':'')+'>'+x[0]+'</option>';}).join('')+'</select></div><div class="fg2" id="mb-srv">'+field('Mail server','mb-h','value="'+esc(m.host||MAILS[k][1])+'"')+'<div class="fg"><label class="fl" for="mb-o">Port</label><select class="fc" id="mb-o"><option>465</option><option'+((m.port||MAILS[k][2])===587?' selected':'')+'>587</option></select></div></div>'
+   +field('Mailbox address','mb-u','type="email" autocomplete="off" value="'+esc(m.username||'')+'"',1)+field('Mailbox password','mb-w','type="password" autocomplete="new-password" placeholder="'+(m.saved?'Leave empty to keep the saved one':'')+'"',!m.saved)+'<p id="mb-note" style="font-size:13.5px;color:var(--text3);margin:-4px 0 12px"></p>'+field('Sender name','mb-n','value="'+esc(m.from_name||(FIRM&&FIRM.firm.name)||'')+'"')+field('Send the test message to','mb-t','type="email" value="'+esc(ME.email||'')+'"',1),
+   (m.saved?'<button class="btn btn-ghost" style="margin-right:auto" onclick="dropMail()">Disconnect</button>':'')+'<button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveMail(this)">Send test and save</button>'); mailPick(true);}
+function mailPick(first){var p=MAILS[val('mb-p')],o=p[0]==='Other';document.getElementById('mb-srv').style.display=o?'':'none';if(!first||!o){if(!(first&&val('mb-h')))document.getElementById('mb-h').value=p[1];document.getElementById('mb-o').value=p[2];}
+  document.getElementById('mb-note').textContent=p[0].startsWith('Gmail')?'Google needs an app password here, not your normal password. Create it in your Google account under Security, after turning on 2-step verification.':p[0]==='Microsoft 365'?'Your Microsoft administrator must allow SMTP sign-in for this mailbox.':'The password is stored encrypted on your server and is never shown again.';}
+async function saveMail(btn){busy(btn,true,'Sending test…');var r=await api('/api/firm/mail',{method:'PUT',body:{host:val('mb-h'),port:val('mb-o'),username:val('mb-u'),password:document.getElementById('mb-w').value,from_name:val('mb-n'),test_to:val('mb-t')}});busy(btn,false);if(r){toast('Mailbox connected. Test message sent to '+r.to,'ok');closeModal();loadPracticeSettings();}}
+async function dropMail(){if(confirm('Disconnect this mailbox? Reminders, invoices and password reset emails will stop.')&&await api('/api/firm/mail',{method:'DELETE'})){toast('Mailbox disconnected','ok');closeModal();loadPracticeSettings();}}
+var PREV=null;
+async function previewReminders(){var p=PREV=await api('/api/reminders/preview');if(!p)return;
+  var part=function(k,t,none){var a=p[k],n=a.filter(function(x){return x.ok;}).length;return '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:6px 0"><div class="sec" style="margin:0">'+t+'</div>'+(n&&p.mail&&ME.role==='superadmin'?'<button class="btn btn-sm btn-outline" onclick="sendReminders(\''+k+'\','+n+',this)">Send '+n+' now</button>':'')+'</div>'+(a.length?a.map(function(x,i){return '<button class="att" style="padding:10px 0" onclick="showPrev(\''+k+'\','+i+')"><b>'+esc(x.name)+'</b><small>'+esc(x.ok?x.to+': '+x.items.join(', '):x.note)+'</small><em class="'+(x.ok?'later':'late')+'">'+(x.ok?'View':'Not sent')+'</em></button>';}).join(''):'<p style="color:var(--text3);padding:6px 0 10px">'+none+'</p>')+'<div style="height:14px"></div>';};
+  openModal('Emails ready today',(p.mail?'':'<p class="late" style="margin-bottom:12px">Nothing can be sent until a mailbox is connected.</p>')+part('staff','Your team','Nobody has overdue or upcoming work.')+part('client','Clients','No client reminders are due today.'),'<button class="btn btn-outline" onclick="closeModal()">Close</button>','lg');}
+function showPrev(k,i){var m=PREV[k][i];openModal(m.subject,'<iframe sandbox="" title="Email preview" style="width:100%;height:56vh;border:1px solid var(--border);border-radius:7px;background:#fff"></iframe>','<button class="btn btn-outline" onclick="previewReminders()">Back</button>','lg');document.querySelector('#m-body iframe').srcdoc=m.html;}
+async function sendReminders(k,n,btn){if(!confirm('Send '+n+(k==='client'?' client':' team')+(n===1?' email':' emails')+' now?'))return;busy(btn,true,'Sending…');var r=await api('/api/reminders/send',{method:'POST',body:{kind:k}});busy(btn,false);if(r){toast(r.sent+' sent'+(r.failed?', '+r.failed+' failed. '+r.error:''),r.failed?'err':'ok');previewReminders();}}
+
+/* ── MCA filings: proof with the form ── */
+(function(){var o=openMcaModal,e=editMcaFiling,clr=function(){var f=document.getElementById('mf-proof');if(f)f.value='';};
+  openMcaModal=function(f){o(f);clr();}; editMcaFiling=async function(id){clr();await e(id);};
+  saveMcaFiling=async function(){var v=function(i){return document.getElementById(i).value.trim();},b={company_id:v('mf-cid'),form_type:v('mf-form'),status:v('mf-status'),due_date:v('mf-due')||null,filed_date:v('mf-filed')||null,srn:v('mf-srn'),amount_paid:parseFloat(v('mf-amt'))||0,challan_no:v('mf-challan'),description:v('mf-desc'),notes:v('mf-notes')},file=document.getElementById('mf-proof').files[0],done=['srn_received','approved'].includes(b.status),id=_mcaEditId;
+    if(!b.form_type)return toast('Enter the form','err'); if(done&&!b.srn)return toast('Enter the SRN','err'); if(done&&!id&&!file)return toast('Attach the challan or acknowledgement','err');
+    if(!id){var r=await api('/api/mca-filings',{method:'POST',body:Object.assign({},b,done?{status:'submitted'}:{})});if(!r)return;id=_mcaEditId=r.id;}
+    if(file){var f=new FormData();f.append('file',file);if(!await apiForm('/api/attachments/mca_filing/'+id,f))return;}
+    if(await api('/api/mca-filings/'+id,{method:'PUT',body:b})){toast('Filing saved','ok');closeMcaModal();loadMcaFilings();}};
+})();
+(function(){var o=startApp;startApp=async function(){FIRM=null;await o();var n=document.getElementById('nav-enquiries');if(n)n.style.display='none';if(ME&&ME.role==='superadmin'&&!ME.is_platform_admin&&ME.tenant_id==='default-tenant-001'&&n)n.style.display='';};
+  var i=initSettingsPage;initSettingsPage=function(){i();loadPracticeSettings();};})();
 </script>
 </body>
 </html>

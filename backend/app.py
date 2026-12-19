@@ -27,6 +27,7 @@ from flask import Flask, request, jsonify, send_file, g, send_from_directory
 from werkzeug.utils import secure_filename
 
 from database import get_db, row, rows, hash_pw, init_db, write_audit_log, ensure_custom_placeholders_table, ensure_permission_tables
+import practice
 from auth import login_required, require_role, platform_admin_required, make_token, hash_pw as auth_hash, verify_pw, can, get_token, client_ip, token_hash, end_other_sessions, is_published_password, rate_limit_account, DEFAULT_PERMISSIONS, ALL_MODULES, tenant_scope, rate_limit_login
 from compliance import (run_compliance_checks, generate_document, build_context,
                         extract_placeholders, get_active_entities, AUTO_FILLED,
@@ -318,6 +319,7 @@ CSRF_EXEMPT_PATHS = {
     '/api/auth/csrf-token',      # the endpoint that ISSUES the token
     '/api/setup/platform-admin',
     '/api/setup/status',
+    '/api/public/enquiry',       # website contact form, rate limited
     '/api/alerts/sync-board-meetings',  # called by page load before token ready
     '/',
 }
@@ -3368,7 +3370,7 @@ def list_compliance_calendar():
         q += " AND (cc.status='overdue' OR (cc.status='pending' AND cc.due_date<%s))"; p.append(date.today().isoformat())
     elif stat:      q += " AND cc.status=%s"; p.append(stat)
     q += " ORDER BY cc.due_date ASC"
-    c.execute(q, p); result = rows(c.fetchall()); conn.close()
+    c.execute(q, p); result = practice.enrich(c, rows(c.fetchall()), g.tenant_id); conn.close()
     return jsonify(result)
 
 @app.route("/api/compliance-calendar/ical", methods=["GET"])
@@ -3452,6 +3454,15 @@ def update_calendar_entry(eid):
     if not fields:
         return jsonify({"error": "Nothing to update"}), 400
     conn = get_db(); c = conn.cursor()
+    if fields.get("status") == "filed":
+        c.execute("SELECT status, srn FROM compliance_calendar WHERE id=%s", (eid,))
+        cur = row(c.fetchone()) or {}
+        why = None if cur.get("status") == "filed" else practice.filing_block(c, "calendar", eid, fields.get("srn") or cur.get("srn"))
+        if why: conn.close(); return jsonify({"error": why}), 400
+    if fields.get("due_date"):
+        c.execute("SELECT due_date FROM compliance_calendar WHERE id=%s", (eid,))
+        if str((row(c.fetchone()) or {}).get("due_date"))[:10] != str(fields["due_date"])[:10]:
+            fields.update(due_locked=1, due_basis="Date entered by your team")
     set_clause = ", ".join(f"{k}=%s" for k in fields)
     c.execute(f"UPDATE compliance_calendar SET {set_clause} WHERE id=%s" + (" AND tenant_id=%s" if g.tenant_id else ""),
               list(fields.values()) + [eid] + ([g.tenant_id] if g.tenant_id else []))
@@ -3485,10 +3496,16 @@ def seed_compliance_calendar():
         ("MSME-1",  "Outstanding dues to MSME (Oct-Mar)",    date(fy_start+1, 4, 30)),
     ]
     conn = get_db(); c = conn.cursor()
-    if g.tenant_id:
-        c.execute("SELECT id FROM companies WHERE id=%s AND tenant_id=%s", (cid, g.tenant_id))
-        if not c.fetchone():
-            conn.close(); return jsonify({"error": "Company not found"}), 404
+    c.execute("SELECT * FROM companies WHERE id=%s", (cid,))
+    co = row(c.fetchone())
+    if not co or (g.tenant_id and co.get("tenant_id") != g.tenant_id):
+        conn.close(); return jsonify({"error": "Company not found"}), 404
+    if "llp" in (co.get("company_type") or "").lower():
+        deadlines = [("LLP-11", "Annual Return of LLP", date(fy_start+1, 5, 30)),
+                     ("LLP-8",  "Statement of Account and Solvency", date(fy_start+1, 10, 30))]
+    else:
+        arf = practice.annual_return_form(co)
+        deadlines[0] = (arf, "Annual Return (Small Company)" if arf == "MGT-7A" else "Annual Return", date(fy_start+1, 11, 29))
     created = 0
     for form_code, form_name, due in deadlines:
         # Skip if already exists
@@ -3496,8 +3513,9 @@ def seed_compliance_calendar():
             c.execute("SELECT id FROM compliance_calendar WHERE company_id=%s AND form_code=%s AND financial_year=%s AND due_date=%s",
                       (cid, form_code, fy, due.isoformat()))
         else:
-            c.execute("SELECT id FROM compliance_calendar WHERE company_id=%s AND form_code=%s AND financial_year=%s",
-                      (cid, form_code, fy))
+            same = ["MGT-7", "MGT-7A"] if form_code.startswith("MGT-7") else [form_code]
+            c.execute("SELECT id FROM compliance_calendar WHERE company_id=%s AND form_code = ANY(%s) AND financial_year=%s",
+                      (cid, same, fy))
         if c.fetchone():
             continue
         c.execute("""INSERT INTO compliance_calendar
@@ -6103,37 +6121,9 @@ import smtplib, ssl
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
-_MAIL_SERVER   = os.environ.get("MAIL_SERVER",   "smtp.gmail.com")
-_MAIL_PORT     = int(os.environ.get("MAIL_PORT",  "587"))
-_MAIL_USE_TLS  = os.environ.get("MAIL_USE_TLS",  "1") == "1"
-_MAIL_USERNAME = os.environ.get("MAIL_USERNAME",  "")
-_MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD",  "")
-_MAIL_FROM     = os.environ.get("MAIL_FROM",      _MAIL_USERNAME or "noreply@taxlycms.in")
-_MAIL_ENABLED  = bool(_MAIL_USERNAME and _MAIL_PASSWORD)
-
 def _send_email(to: str, subject: str, body_html: str, body_text: str = "") -> bool:
-    """Send an email. Returns True on success. Silent on failure (never crashes the caller)."""
-    if not _MAIL_ENABLED:
-        app.logger.debug(f"[MAIL disabled] Would send to {to}: {subject}")
-        return False
-    try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = subject
-        msg["From"]    = _MAIL_FROM
-        msg["To"]      = to
-        if body_text:
-            msg.attach(MIMEText(body_text, "plain"))
-        msg.attach(MIMEText(body_html, "html"))
-        ctx = ssl.create_default_context()
-        with smtplib.SMTP(_MAIL_SERVER, _MAIL_PORT) as srv:
-            if _MAIL_USE_TLS:
-                srv.starttls(context=ctx)
-            srv.login(_MAIL_USERNAME, _MAIL_PASSWORD)
-            srv.sendmail(_MAIL_FROM, to, msg.as_string())
-        return True
-    except Exception as e:
-        app.logger.error(f"[MAIL ERROR] to={to} subject={subject}: {e}")
-        return False
+    """Send an account email with the firm's mailbox, or the platform's. Never crashes the caller."""
+    return practice.send_account_mail(to, subject, body_html, body_text)
 
 def _html_alert_email(user_name: str, alerts: list) -> tuple:
     """Return (html, plain) for an alert digest email."""
@@ -6194,7 +6184,7 @@ def send_alert_digest():
             sent += 1
 
     return jsonify({"success": True, "sent": sent, "total_users": len(users), "alerts": len(alert_list),
-                    "mail_enabled": _MAIL_ENABLED})
+                    "mail_enabled": practice.mail_ready(g.tenant_id)})
 
 @app.route("/api/notifications/test-email", methods=["POST"])
 @require_role("superadmin")
@@ -6203,9 +6193,9 @@ def test_email():
     ok = _send_email(g.user["email"], "[Taxly CMS] Test Email",
                      "<h2>Test email from Taxly CMS</h2><p>Email configuration is working correctly.</p>",
                      "Test email from Taxly CMS — email configuration is working correctly.")
-    return jsonify({"success": ok, "mail_enabled": _MAIL_ENABLED,
+    return jsonify({"success": ok, "mail_enabled": practice.mail_ready(g.tenant_id),
                     "to": g.user["email"],
-                    "note": "Set MAIL_USERNAME, MAIL_PASSWORD, MAIL_SERVER env vars to enable." if not _MAIL_ENABLED else None})
+                    "note": "Set up the mailbox in Settings." if not practice.mail_ready(g.tenant_id) else None})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -6675,7 +6665,9 @@ def forgot_password():
         </div>"""
         plain = (f"Hi {user['name']},\n\nReset your Taxly CMS password:\n{reset_url}\n\n"
                  "This link expires in 2 hours. If you didn't request this, ignore this email.")
-        _send_email(user["email"], "[Taxly CMS] Password Reset Request", html, plain)
+        # Sent in the background, so the reply takes the same time for every address
+        import threading as _th
+        _th.Thread(target=_send_email, args=(user["email"], "Reset your TaxlyCMS password", html, plain), daemon=True).start()
 
     conn.close()
     return jsonify({"message": "If that email is registered you will receive a reset link."})
@@ -7884,6 +7876,8 @@ def create_mca_filing():
     d = request.get_json(silent=True) or {}
     if not d.get("company_id") or not d.get("form_type"):
         return jsonify({"error": "company_id and form_type required"}), 400
+    if d.get("status") in ("srn_received", "approved"):
+        return jsonify({"error": "Attach the challan or acknowledgement before marking this as filed"}), 400
     fid = str(uuid.uuid4())
     conn = get_db(); c = conn.cursor()
     c.execute("""INSERT INTO mca_filings (id,company_id,form_type,description,due_date,status,
@@ -7915,6 +7909,10 @@ def update_mca_filing(fid):
     if not fields: return jsonify({"error": "Nothing to update"}), 400
     fields["updated_at"] = datetime.utcnow().isoformat()
     conn = get_db(); c = conn.cursor()
+    if fields.get("status") in ("srn_received", "approved"):
+        c.execute("SELECT status, srn FROM mca_filings WHERE id=%s", (fid,)); cur = row(c.fetchone()) or {}
+        why = None if cur.get("status") in ("srn_received", "approved") else practice.filing_block(c, "mca_filing", fid, fields.get("srn") or cur.get("srn"))
+        if why: conn.close(); return jsonify({"error": why}), 400
     c.execute(f"UPDATE mca_filings SET {','.join(k+'=%s' for k in fields)} WHERE id=%s AND tenant_id=%s",
               list(fields.values()) + [fid, g.tenant_id])
     conn.commit()
@@ -9733,3 +9731,5 @@ def word_template_placeholders(tid):
                     "total": len(phs)})
 
 
+# Billing, reminders, reports and the other tools in practice.py
+practice.register(app, ATTACH_DIR, ATTACH_ALLOWED, ATTACH_MAX_MB)

@@ -20,11 +20,12 @@ _SEGMENT = {
     "recurring-templates": "recurring_task_templates",
     "related-party-transactions": "related_party_transactions", "shareholders": "shareholders",
     "tasks": "tasks", "users": "users", "word-templates": "word_templates",
+    "fees": "fee_items", "invoices": "invoices",
     "wa-templates": "wa_templates", "wa-schedules": "wa_schedules",
 }
 _ATTACH = {"task": "tasks", "company": "companies", "director": "directors", "document": "documents",
            "meeting": "meetings", "auditor": "auditors", "dsc": "dsc_records", "shareholder": "shareholders",
-           "filing": "mca_filings", "mca_filing": "mca_filings"}
+           "filing": "mca_filings", "calendar": "compliance_calendar", "mca_filing": "mca_filings"}
 # query string / body field -> table
 _FIELD = {
     "company_id": "companies", "cid": "companies", "parent_company_id": "companies",
